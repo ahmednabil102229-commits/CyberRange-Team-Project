@@ -1,11 +1,20 @@
 import os, sqlite3, uuid
+import os, secrets, sqlite3
 from functools import wraps
 from flask import Flask, g, request, session, redirect, url_for, flash, jsonify, abort, send_from_directory, render_template_string, current_app
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
-app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "cyberrange-dev-secret-change-me")
+# F11: no secret in source code. Set SECRET_KEY in the environment for any real deployment; without it a random
+# key is generated per process (sessions then stop working after a restart, which is the safe failure mode).
+app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    # Secure by default; for plain-http local demos only: COOKIE_SECURE=0
+    SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") != "0",
+)
 app.config["DATABASE"] = os.path.join(app.root_path, "instance", "cyberrange.sqlite")
 app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "instance", "uploads")
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
@@ -330,4 +339,5 @@ def api_team_activity(tid):
 
 if __name__=="__main__":
     with app.app_context(): setup()
-    app.run(host="127.0.0.1",port=5000,debug=True)
+    # F11: debug is off unless explicitly requested for local work (FLASK_DEBUG=1)
+    app.run(host="127.0.0.1",port=5000)
