@@ -254,12 +254,14 @@ def challenge_file(filename):
 @app.route("/search")
 @login_required
 def search():
-    q=request.args.get("q","")
-    sql=f"SELECT id,title,category,points FROM challenges WHERE title LIKE '%{q}%' OR category LIKE '%{q}%'"
-    rows=db().execute(sql).fetchall()
-    return page("<h1>Search</h1><form><input name=q value='"+q+"'><button>Search</button></form><ul>"+
-                "".join(f"<li><a href=/challenge/{r['id']}>{r['title']}</a></li>" for r in rows)+"</ul>")
+    q = request.args.get("q", "")
+    rows = db().execute(
+        "SELECT id,title,category,points FROM challenges WHERE title LIKE ? OR category LIKE ?",
+        (f"%{q}%", f"%{q}%")
+    ).fetchall()
 
+    return page("<h1>Search</h1><form><input name=q value='" + q + "'><button>Search</button></form><ul>" +
+                "".join(f"<li><a href=/challenge/{r['id']}>{r['title']}</a></li>" for r in rows) + "</ul>")
 @app.route("/manage")
 @role_required("admin","author")
 def manage():
