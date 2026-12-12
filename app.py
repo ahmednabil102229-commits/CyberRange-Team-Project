@@ -124,6 +124,15 @@ def role_required(*roles):
         return wrapper
     return deco
 
+def is_staff():
+    row = db().execute("SELECT role FROM users WHERE id=?", (session["user_id"],)).fetchone()
+    return bool(row) and row["role"] in ("admin", "author")
+
+def get_visible_challenge(cid):
+    c = db().execute("SELECT * FROM challenges WHERE id=?", (cid,)).fetchone()
+    if not c or (not c["is_published"] and not is_staff()): abort(404)
+    return c
+
 @app.before_request
 def initialize():
     setup()
@@ -189,7 +198,8 @@ def dashboard():
 def competition(cid):
     comp=db().execute("SELECT * FROM competitions WHERE id=?",(cid,)).fetchone()
     if not comp: abort(404)
-    rows=db().execute("SELECT * FROM challenges WHERE competition_id=?",(cid,)).fetchall()
+    rows=db().execute("SELECT id,title,category,points,description FROM challenges WHERE competition_id=? AND (is_published=1 OR ?)",
+                      (cid,is_staff())).fetchall()
     body=f"<h1>{comp['name']}</h1><p>{comp['description']}</p>"
     for c in rows:
         body+=f"<div class=card><h3>{c['title']}</h3><p>{c['category']} · {c['points']} points</p><p>{c['description']}</p><a href=/challenge/{c['id']}>Open challenge</a></div>"
@@ -198,8 +208,7 @@ def competition(cid):
 @app.route("/challenge/<int:challenge_id>")
 @login_required
 def challenge(challenge_id):
-    c=db().execute("SELECT * FROM challenges WHERE id=?",(challenge_id,)).fetchone()
-    if not c: abort(404)
+    c=get_visible_challenge(challenge_id)
     return page("""<h1>{{c.title}}</h1><p>{{c.category}} · {{c.points}} points</p>
       <div class=card>{{c.description|safe}}</div>
       <details><summary>Hint</summary><p>{{c.hint}}</p></details>
@@ -325,9 +334,9 @@ def api_me():
 @app.route("/api/challenge/<int:cid>")
 @login_required
 def api_challenge(cid):
-    c=db().execute("SELECT * FROM challenges WHERE id=?",(cid,)).fetchone()
-    if not c: abort(404)
-    return jsonify(dict(c))
+    c=get_visible_challenge(cid)
+    public=("id","competition_id","title","category","description","points","file_name")
+    return jsonify({k: c[k] for k in public})
 
 @app.route("/api/team/<int:tid>/activity")
 @login_required
