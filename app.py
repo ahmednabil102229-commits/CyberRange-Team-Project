@@ -1,13 +1,16 @@
-import os, sqlite3
+import os, sqlite3, uuid
 from functools import wraps
-from flask import Flask, g, request, session, redirect, url_for, flash, jsonify, abort, send_file, render_template_string, current_app
+from flask import Flask, g, request, session, redirect, url_for, flash, jsonify, abort, send_from_directory, render_template_string, current_app
 from werkzeug.security import generate_password_hash, check_password_hash
+from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "cyberrange-dev-secret-change-me")
 app.config["DATABASE"] = os.path.join(app.root_path, "instance", "cyberrange.sqlite")
 app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "instance", "uploads")
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
+ALLOWED_EXTENSIONS = {"txt", "pdf", "png", "jpg", "jpeg", "zip", "pcap"}
 
 LAYOUT = """
 <!doctype html><html><head><title>CyberRange CTF</title>
@@ -247,9 +250,7 @@ def profile():
 @app.route("/challenge-file/<path:filename>")
 @login_required
 def challenge_file(filename):
-    path=os.path.join(app.config["UPLOAD_FOLDER"],filename)
-    if not os.path.exists(path): abort(404)
-    return send_file(path,as_attachment=True)
+    return send_from_directory(app.config["UPLOAD_FOLDER"],filename,as_attachment=True)
 
 @app.route("/search")
 @login_required
@@ -275,7 +276,10 @@ def new_challenge():
     if request.method=="POST":
         f=request.files.get("file"); filename=None
         if f and f.filename:
-            filename=f.filename
+            safe_name=secure_filename(f.filename)
+            extension=os.path.splitext(safe_name)[1].lower().lstrip(".")
+            if extension not in ALLOWED_EXTENSIONS: abort(400)
+            filename=f"{uuid.uuid4().hex}_{safe_name}"
             f.save(os.path.join(app.config["UPLOAD_FOLDER"],filename))
         db().execute("""INSERT INTO challenges(competition_id,title,category,description,points,flag_hash,hint,file_name,is_published)
           VALUES(1,?,?,?,?,?,?,?,1)""",
