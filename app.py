@@ -63,6 +63,12 @@ def close_db(exc):
 def setup():
     conn = db()
     conn.executescript(SCHEMA)
+    # F6: a team may solve a challenge only once. The database enforces it, so parallel requests
+    # cannot slip past an application-level check. Old duplicate rows are removed before the index is built.
+    if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_solves_team_challenge'").fetchone():
+        conn.execute("DELETE FROM solves WHERE id NOT IN (SELECT MIN(id) FROM solves GROUP BY team_id, challenge_id)")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_solves_team_challenge ON solves(team_id, challenge_id)")
+        conn.commit()
     if conn.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
         demo = [
             ("admin","admin@cyberrange.local","AdminPass!2026","admin"),
@@ -203,9 +209,10 @@ def submit(challenge_id):
     conn.execute("INSERT INTO submissions(user_id,team_id,challenge_id,submitted_flag,is_correct) VALUES(?,?,?,?,?)",
                  (session["user_id"],team["id"],challenge_id,flag[:250],int(correct)))
     if correct:
-        conn.execute("INSERT INTO solves(team_id,challenge_id,points_awarded) VALUES(?,?,?)",
-                     (team["id"],challenge_id,c["points"]))
-        flash("Correct flag! Points added.")
+        # F6: INSERT OR IGNORE + unique index = at most one solve per team and challenge, even under parallel requests
+        cur=conn.execute("INSERT OR IGNORE INTO solves(team_id,challenge_id,points_awarded) VALUES(?,?,?)",
+                         (team["id"],challenge_id,c["points"]))
+        flash("Correct flag! Points added." if cur.rowcount==1 else "Correct flag, but your team already solved this challenge.")
     else: flash("Incorrect flag.")
     conn.commit()
     return redirect(f"/challenge/{challenge_id}")
