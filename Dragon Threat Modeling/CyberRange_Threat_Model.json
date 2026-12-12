@@ -1,0 +1,1009 @@
+{
+  "version": "2.0",
+  "summary": {
+    "title": "CyberRange CTF Platform",
+    "owner": "CyberRange project security review",
+    "description": "Implemented local Flask application in app.py and its SQLite database and challenge upload directory. The repository README warns that this vulnerable starter must not be deployed publicly. Assumptions: The app is run on localhost as configured; production hosting, reverse proxies, TLS termination, backups, and monitoring are not present in this repository and are out of scope. Browser-to-app communication uses HTTP in the documented local setup. The instance directory contains the SQLite database and uploaded challenge files. Trust boundaries: Browser / server boundary — All HTTP requests and responses cross this boundary; the app has no enforced HTTPS setting in this repository. Unprivileged / privileged application boundary — Player requests must not gain author or administrator capabilities. Application / persistent storage boundary — The Flask process reads and writes the SQLite database and upload directory on the host. Review notes: Threats F1-F12 are the findings named by the supplied CyberRange task distribution. The TM7 model includes the Level 1 data-flow diagram; the JSON is the detailed threat register and review record. F2 is inconsistent with the checked-in app.py: the current /search SELECT uses bound parameters and the supplied test_f2_search.py asserts SQL injection is blocked. That finding is retained because it appears in the assignment handout; validate against the instructor's intended baseline before treating it as open. The README refers to PROJECT_BRIEF.md, but that file is absent from the repository. Scope is therefore based on app.py, tests, README, and CyberRange_Task_Distribution.pdf. Severity is a qualitative initial assessment for the documented local vulnerable starter, not a production risk rating. Reassess after deployment architecture and mitigations are known. Asset inventory and classification: User credentials and account records (confidentiality and integrity critical); Flask session and role claims (integrity critical); Challenge flags and flag hashes (confidentiality and integrity critical); Team membership, invite codes, and submissions (confidentiality and integrity critical); Competition content, announcements, and scores (integrity and availability critical); Uploaded challenge files and server filesystem (integrity and availability critical). Assessment date: 2026-12-12.",
+    "id": 0
+  },
+  "detail": {
+    "contributors": [],
+    "reviewer": "Initial review based on the checked-in project files and assignment handout.",
+    "diagrams": [
+      {
+        "title": "CyberRange Level 1 Data Flow Diagram",
+        "thumbnail": "./public/content/images/thumbnail.stride.jpg",
+        "diagramType": "STRIDE",
+        "id": 0,
+        "version": "2.0",
+        "size": {
+          "width": 1250,
+          "height": 760
+        },
+        "diagramJson": {
+          "cells": [
+            {
+              "type": "tm.Actor",
+              "size": {
+                "width": 170,
+                "height": 90
+              },
+              "position": {
+                "x": 70,
+                "y": 70
+              },
+              "angle": 0,
+              "id": "88eb3a0f-d78a-55ca-a403-7aad1fe3fff6",
+              "z": 1,
+              "description": "Trust assumption: Untrusted.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".element-shape": {
+                  "class": "element-shape hasNoOpenThreats isInScope"
+                },
+                "text": {
+                  "text": "Player / browser"
+                },
+                "#element-shape": {
+                  "class": ""
+                },
+                ".undefined": {
+                  "class": "undefinedhasNoOpenThreats isInScope"
+                },
+                ".element-text": {
+                  "class": "element-text hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Actor",
+              "size": {
+                "width": 170,
+                "height": 90
+              },
+              "position": {
+                "x": 70,
+                "y": 315
+              },
+              "angle": 0,
+              "id": "09c3fa2c-62d9-5bce-ab1a-c681b645933d",
+              "z": 2,
+              "description": "Trust assumption: Privileged user context; server-side authorization is still required.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".element-shape": {
+                  "class": "element-shape hasNoOpenThreats isInScope"
+                },
+                "text": {
+                  "text": "Author / administrator browser"
+                },
+                "#element-shape": {
+                  "class": ""
+                },
+                ".undefined": {
+                  "class": "undefinedhasNoOpenThreats isInScope"
+                },
+                ".element-text": {
+                  "class": "element-text hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Actor",
+              "size": {
+                "width": 170,
+                "height": 90
+              },
+              "position": {
+                "x": 70,
+                "y": 560
+              },
+              "angle": 0,
+              "id": "78d498d9-eb23-595f-a946-6d272f0d3d92",
+              "z": 3,
+              "description": "Trust assumption: Host-level trusted local operator.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".element-shape": {
+                  "class": "element-shape hasNoOpenThreats isInScope"
+                },
+                "text": {
+                  "text": "Application operator / local host user"
+                },
+                "#element-shape": {
+                  "class": ""
+                },
+                ".undefined": {
+                  "class": "undefinedhasNoOpenThreats isInScope"
+                },
+                ".element-text": {
+                  "class": "element-text hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Process",
+              "size": {
+                "width": 135,
+                "height": 135
+              },
+              "position": {
+                "x": 560,
+                "y": 315
+              },
+              "angle": 0,
+              "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09",
+              "z": 4,
+              "description": "Python 3 / Flask web application. Entry points include registration, login, challenge and competition pages, submissions, team management, file uploads/downloads, search, management pages, and JSON APIs.",
+              "threats": [
+                {
+                  "threatId": "1d9b74fa-dd2e-5aaf-a370-fc55dfc7b679",
+                  "number": 8,
+                  "modelType": "STRIDE",
+                  "title": "Stored cross-site scripting in user-controlled content",
+                  "type": "Tampering",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: High severity.\nSTRIDE categories: Tampering, Information Disclosure.\nAffected route/component: Announcements, challenge descriptions, team names, search output.\nAttacker: Author/admin or user able to control the rendered field.\nPreconditions: Attacker can persist content that is later rendered to another user.\nImpact: Run script in other users' browsers, steal session-accessible data, or perform actions as the victim.\nEvidence: Several values are concatenated into HTML and rendered through body|safe; challenge description is explicitly marked safe.",
+                  "mitigation": "Use template autoescaping and avoid marking untrusted values safe.\n\nBuild output with templates or DOM-safe text APIs; apply a restrictive Content Security Policy as defense in depth."
+                },
+                {
+                  "threatId": "06aadff5-17fb-56c6-ae1d-b42c4a7bb15e",
+                  "number": 9,
+                  "modelType": "STRIDE",
+                  "title": "Server-side template injection",
+                  "type": "Elevation of privilege",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: Critical severity.\nSTRIDE categories: Elevation of Privilege.\nAffected route/component: page() / render_template_string.\nAttacker: Attacker able to control rendered body content.\nPreconditions: Untrusted content reaches the body argument passed to render_template_string.\nImpact: Template expression execution in the Flask process, potentially exposing configuration/secrets or enabling server-side code execution depending on payload and environment.\nEvidence: page() invokes render_template_string(LAYOUT, body=render_template_string(body, **kwargs)); the body is treated as template source.",
+                  "mitigation": "Do not compile user-controlled or dynamically assembled strings as templates.\n\nUse fixed templates and pass untrusted values as data with autoescaping enabled."
+                },
+                {
+                  "threatId": "a7cacd52-a400-53e5-add0-e4e33e57bb4e",
+                  "number": 11,
+                  "modelType": "STRIDE",
+                  "title": "Insecure secret and debug configuration",
+                  "type": "Information disclosure",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: High severity.\nSTRIDE categories: Information Disclosure, Elevation of Privilege.\nAffected route/component: Flask initialization and app startup.\nAttacker: Local observer or remote attacker if debug deployment is exposed.\nPreconditions: Default configuration is used, or debug server is reachable beyond localhost.\nImpact: Predictable signing key enables forged sessions; debug mode can expose sensitive diagnostics and dangerous interactive debugging if reachable.\nEvidence: Fallback SECRET_KEY is hardcoded and app.run enables debug=True. The documented host binds to 127.0.0.1, which reduces remote exposure in the default local run.",
+                  "mitigation": "Require a high-entropy externally supplied secret and fail closed when missing.\n\nDisable debug mode outside isolated development; deploy with a production WSGI server and secure cookie settings."
+                }
+              ],
+              "hasOpenThreats": true,
+              "outOfScope": false,
+              "attrs": {
+                ".element-shape": {
+                  "class": "element-shape hasOpenThreats isInScope"
+                },
+                "text": {
+                  "text": "CyberRange Flask web application"
+                },
+                "#element-shape": {
+                  "class": ""
+                },
+                ".undefined": {
+                  "class": "undefinedhasOpenThreats isInScope"
+                },
+                ".element-text": {
+                  "class": "element-text hasOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Store",
+              "size": {
+                "width": 170,
+                "height": 90
+              },
+              "position": {
+                "x": 980,
+                "y": 70
+              },
+              "angle": 0,
+              "id": "8ccaedee-cbd8-528f-af91-20da89f763b7",
+              "z": 5,
+              "description": "Contains: users and password hashes; teams and invite codes; competition and challenge records; submissions including submitted flags; solves and scores; announcements",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".element-shape": {
+                  "class": "element-shape hasNoOpenThreats isInScope"
+                },
+                "text": {
+                  "text": "SQLite database (instance/cyberrange.sqlite)"
+                },
+                "#element-shape": {
+                  "class": ""
+                },
+                ".undefined": {
+                  "class": "undefinedhasNoOpenThreats isInScope"
+                },
+                ".element-text": {
+                  "class": "element-text hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Store",
+              "size": {
+                "width": 170,
+                "height": 90
+              },
+              "position": {
+                "x": 980,
+                "y": 315
+              },
+              "angle": 0,
+              "id": "6a7b3454-eafb-5e44-a3ab-3c3189022666",
+              "z": 6,
+              "description": "Contains: author-uploaded challenge files",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".element-shape": {
+                  "class": "element-shape hasNoOpenThreats isInScope"
+                },
+                "text": {
+                  "text": "Challenge upload directory (instance/uploads)"
+                },
+                "#element-shape": {
+                  "class": ""
+                },
+                ".undefined": {
+                  "class": "undefinedhasNoOpenThreats isInScope"
+                },
+                ".element-text": {
+                  "class": "element-text hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Store",
+              "size": {
+                "width": 170,
+                "height": 90
+              },
+              "position": {
+                "x": 980,
+                "y": 560
+              },
+              "angle": 0,
+              "id": "65faf1bb-4be7-564d-a4b5-29bc37df08e4",
+              "z": 7,
+              "description": "Contains: signed session fields including user_id and role",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".element-shape": {
+                  "class": "element-shape hasNoOpenThreats isInScope"
+                },
+                "text": {
+                  "text": "Client-side Flask session cookie"
+                },
+                "#element-shape": {
+                  "class": ""
+                },
+                ".undefined": {
+                  "class": "undefinedhasNoOpenThreats isInScope"
+                },
+                ".element-text": {
+                  "class": "element-text hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Boundary",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "x": 420,
+                "y": 25
+              },
+              "target": {
+                "x": 420,
+                "y": 735
+              },
+              "vertices": [],
+              "id": "ff77f42a-2196-50aa-af9e-5d7d1af383da",
+              "z": 8,
+              "isTrustBoundary": true,
+              "labels": [
+                {
+                  "position": 0.06,
+                  "attrs": {
+                    "text": {
+                      "text": "TB1: Browser / server boundary",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "attrs": {}
+            },
+            {
+              "type": "tm.Boundary",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "x": 920,
+                "y": 25
+              },
+              "target": {
+                "x": 920,
+                "y": 735
+              },
+              "vertices": [],
+              "id": "579b17e7-fd55-51ea-af51-9e3549678938",
+              "z": 9,
+              "isTrustBoundary": true,
+              "labels": [
+                {
+                  "position": 0.06,
+                  "attrs": {
+                    "text": {
+                      "text": "TB3: Application / storage boundary",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "attrs": {}
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "88eb3a0f-d78a-55ca-a403-7aad1fe3fff6"
+              },
+              "target": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "vertices": [
+                {
+                  "x": 305,
+                  "y": 80
+                },
+                {
+                  "x": 450,
+                  "y": 225
+                }
+              ],
+              "id": "d3f532c3-e2b1-5c60-abf9-ed5008e4749a",
+              "labels": [
+                {
+                  "position": 0.35,
+                  "attrs": {
+                    "text": {
+                      "text": "F01 Player request",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 10,
+              "description": "Registration and login credentials; player actions; search terms; challenge flag submissions; team join codes. Protocol: HTTP form/query requests.",
+              "threats": [
+                {
+                  "threatId": "021b0394-5e7d-5360-a9b6-84d998ba3946",
+                  "number": 1,
+                  "modelType": "STRIDE",
+                  "title": "SQL injection in login",
+                  "type": "Spoofing",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: High severity.\nSTRIDE categories: Spoofing, Elevation of Privilege.\nAffected route/component: POST /login (app.py login).\nAttacker: Unauthenticated visitor.\nPreconditions: The attacker can submit the login identity field.\nImpact: Authentication bypass and unauthorized access to user records or accounts.\nEvidence: Login SQL is assembled with string interpolation from identity before execution.",
+                  "mitigation": "Use a parameterized query for username/email lookup.\n\nAdd regression tests for authentication bypass and SQL metacharacters."
+                },
+                {
+                  "threatId": "5978fc6c-9238-50ac-a76e-35ed46d3b70f",
+                  "number": 2,
+                  "modelType": "STRIDE",
+                  "title": "Reported SQL injection in search (verify revision)",
+                  "type": "Tampering",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: High severity.\nSTRIDE categories: Tampering, Information Disclosure.\nAffected route/component: GET /search (app.py search).\nAttacker: Authenticated player.\nPreconditions: The attacker has any authenticated session.\nImpact: Manipulated searches can disclose records beyond the intended result set.\nEvidence: Search query uses parameters, but the result list concatenates titles into HTML and the query value into an attribute; assignment reference identifies SQLi at this route, so verify against the exact reviewed revision.\nReview note: the current checked-in /search query is parameterized and test_f2_search.py asserts SQL injection is blocked; this assignment finding needs confirmation against the intended project revision.",
+                  "mitigation": "Keep all search SQL parameterized and validate behavior with injection regression cases.\n\nHTML-escape search terms and database values when rendering results."
+                },
+                {
+                  "threatId": "cb667228-2500-579c-a927-463cf7610829",
+                  "number": 3,
+                  "modelType": "STRIDE",
+                  "title": "Player self-assigns privileged role",
+                  "type": "Elevation of privilege",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: High severity.\nSTRIDE categories: Elevation of Privilege.\nAffected route/component: POST /profile.\nAttacker: Authenticated player.\nPreconditions: The attacker can update their own profile.\nImpact: A player can set role=admin and access author/admin management functions.\nEvidence: Profile POST accepts a role field and updates the current user's role without authorization or allow-list checks.",
+                  "mitigation": "Remove role changes from the self-service profile endpoint.\n\nRestrict role assignment to a separately authorized administrator action."
+                },
+                {
+                  "threatId": "6761debc-a97e-53e9-a496-7288493fab6f",
+                  "number": 6,
+                  "modelType": "STRIDE",
+                  "title": "Concurrent correct submissions award duplicate solves",
+                  "type": "Tampering",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: High severity.\nSTRIDE categories: Tampering.\nAffected route/component: POST /submit/<challenge_id>.\nAttacker: Authenticated team member.\nPreconditions: The attacker has a team and can submit a correct flag concurrently or repeatedly.\nImpact: Repeated solve rows inflate team scores and corrupt competition results.\nEvidence: Every correct submission inserts a solve without an idempotency check, uniqueness constraint, or transaction-safe one-solve rule.",
+                  "mitigation": "Enforce a unique constraint on team_id and challenge_id in solves.\n\nUse an atomic insert/transaction and award points only when the first solve is recorded."
+                },
+                {
+                  "threatId": "8b331576-1e97-5448-a360-bb4d24b2fdc8",
+                  "number": 10,
+                  "modelType": "STRIDE",
+                  "title": "Missing CSRF protection on state-changing forms",
+                  "type": "Spoofing",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: High severity.\nSTRIDE categories: Spoofing, Tampering.\nAffected route/component: All POST routes.\nAttacker: Remote website targeting a logged-in user.\nPreconditions: Victim is authenticated and visits attacker-controlled content while their session cookie is sent.\nImpact: Force profile changes, team joins, flag submissions, challenge creation, or announcements under the victim's identity.\nEvidence: No CSRF tokens or origin checks are implemented on POST routes.",
+                  "mitigation": "Use per-session CSRF tokens on every state-changing form/API request.\n\nSet SameSite cookie policy and validate Origin/Referer as defense in depth."
+                },
+                {
+                  "threatId": "9167d5ba-f3ce-51e9-a87f-3c2e6e8d8eed",
+                  "number": 12,
+                  "modelType": "STRIDE",
+                  "title": "No rate limiting on authentication and sensitive actions",
+                  "type": "Denial of service",
+                  "severity": "Medium",
+                  "status": "Open",
+                  "description": "Project assessment: Medium severity.\nSTRIDE categories: Denial of Service, Spoofing.\nAffected route/component: POST /login, POST /submit/<id>, POST /team/join.\nAttacker: Unauthenticated or authenticated remote user.\nPreconditions: Attacker can repeatedly send requests.\nImpact: Brute-force passwords, flags, and invite codes; consume resources and degrade availability.\nEvidence: No rate limits, lockout, throttling, or abuse monitoring are implemented.",
+                  "mitigation": "Apply per-account and per-source throttles with progressive delay for login.\n\nLimit flag submissions and invite-code guesses; monitor abuse and return consistent errors."
+                }
+              ],
+              "hasOpenThreats": true,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "09c3fa2c-62d9-5bce-ab1a-c681b645933d"
+              },
+              "target": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "vertices": [],
+              "id": "0725521a-60e2-5ff8-a54a-43a8955d137e",
+              "labels": [
+                {
+                  "position": 0.5,
+                  "attrs": {
+                    "text": {
+                      "text": "F02 Author update",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 11,
+              "description": "Privileged challenge and announcement forms, including uploaded files and flags. Protocol: HTTP multipart/form requests.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasNoOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "target": {
+                "id": "88eb3a0f-d78a-55ca-a403-7aad1fe3fff6"
+              },
+              "vertices": [
+                {
+                  "x": 455,
+                  "y": 120
+                },
+                {
+                  "x": 300,
+                  "y": 35
+                }
+              ],
+              "id": "4a11d0e4-c270-5334-a0f3-eb44f827189b",
+              "labels": [
+                {
+                  "position": 0.4,
+                  "attrs": {
+                    "text": {
+                      "text": "F03 Player response",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 12,
+              "description": "HTML pages, leaderboard, challenge content, flash messages, and API JSON. Protocol: HTTP responses.",
+              "threats": [
+                {
+                  "threatId": "eddc0782-9bce-5e38-a288-980e485640ed",
+                  "number": 4,
+                  "modelType": "STRIDE",
+                  "title": "IDOR exposes another team's activity",
+                  "type": "Information disclosure",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: High severity.\nSTRIDE categories: Information Disclosure.\nAffected route/component: GET /api/team/<id>/activity.\nAttacker: Authenticated player.\nPreconditions: The attacker can guess or obtain another team ID.\nImpact: Read usernames, submitted flags, correctness, and timestamps for another team.\nEvidence: The endpoint checks login only and filters by caller-supplied team ID without membership authorization.",
+                  "mitigation": "Authorize team membership or an explicit admin permission before returning activity.\n\nReturn only fields required by the authorized caller; avoid exposing submitted flag values."
+                },
+                {
+                  "threatId": "64afdecd-13c5-523e-a514-89474cc6ec8f",
+                  "number": 5,
+                  "modelType": "STRIDE",
+                  "title": "Challenge API exposes sensitive and unpublished fields",
+                  "type": "Information disclosure",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: High severity.\nSTRIDE categories: Information Disclosure.\nAffected route/component: GET /api/challenge/<id>, /challenge/<id>, /competition/<id>.\nAttacker: Authenticated player.\nPreconditions: The attacker can request a challenge identifier.\nImpact: Disclose flag hashes, hints, unpublished challenges, and other internal challenge fields.\nEvidence: API serializes the full challenge row; page and competition queries do not filter is_published.",
+                  "mitigation": "Select and serialize only public fields; never expose flag_hash.\n\nFilter unpublished challenges in every player-facing query and route."
+                }
+              ],
+              "hasOpenThreats": true,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "target": {
+                "id": "09c3fa2c-62d9-5bce-ab1a-c681b645933d"
+              },
+              "vertices": [
+                {
+                  "x": 450,
+                  "y": 440
+                },
+                {
+                  "x": 300,
+                  "y": 475
+                }
+              ],
+              "id": "79a0c629-2509-5173-ab2d-8e8ce81fe0cd",
+              "labels": [
+                {
+                  "position": 0.6,
+                  "attrs": {
+                    "text": {
+                      "text": "F04 Admin response",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 13,
+              "description": "Management pages and API JSON. Protocol: HTTP responses.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasNoOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "target": {
+                "id": "8ccaedee-cbd8-528f-af91-20da89f763b7"
+              },
+              "vertices": [
+                {
+                  "x": 790,
+                  "y": 285
+                },
+                {
+                  "x": 890,
+                  "y": 185
+                }
+              ],
+              "id": "cf1876ef-7882-5342-a951-0efc42b590aa",
+              "labels": [
+                {
+                  "position": 0.4,
+                  "attrs": {
+                    "text": {
+                      "text": "F05 SQL to database",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 14,
+              "description": "Parameterized and dynamically assembled SQL reads/writes for identities, challenges, submissions, scores, teams, and announcements. Protocol: SQLite local file I/O.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasNoOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "8ccaedee-cbd8-528f-af91-20da89f763b7"
+              },
+              "target": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "vertices": [
+                {
+                  "x": 890,
+                  "y": 110
+                },
+                {
+                  "x": 790,
+                  "y": 220
+                }
+              ],
+              "id": "5e33e4a1-5121-5fd4-a199-4e245577c9e2",
+              "labels": [
+                {
+                  "position": 0.6,
+                  "attrs": {
+                    "text": {
+                      "text": "F06 Database results",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 15,
+              "description": "Account records, role values, challenge records and hashes, team data, flags submitted, and scoring records. Protocol: SQLite query results.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasNoOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "target": {
+                "id": "6a7b3454-eafb-5e44-a3ab-3c3189022666"
+              },
+              "vertices": [],
+              "id": "4d8ac1bc-7e9d-5f17-a411-aab5508c39ee",
+              "labels": [
+                {
+                  "position": 0.5,
+                  "attrs": {
+                    "text": {
+                      "text": "F07 Upload file",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 16,
+              "description": "Author-supplied upload bytes saved using the submitted filename. Protocol: Local filesystem write.",
+              "threats": [
+                {
+                  "threatId": "01525d3a-d977-5f38-ac9f-703ad733d14b",
+                  "number": 7,
+                  "modelType": "STRIDE",
+                  "title": "Path traversal and unsafe upload path handling",
+                  "type": "Tampering",
+                  "severity": "High",
+                  "status": "Open",
+                  "description": "Project assessment: Critical severity.\nSTRIDE categories: Tampering, Information Disclosure, Elevation of Privilege.\nAffected route/component: GET /challenge-file/<path:filename>, POST /manage/new.\nAttacker: Authenticated author; file route is available to any authenticated user.\nPreconditions: Attacker can control a filename or request path components.\nImpact: Read or overwrite files outside the upload directory; possible sensitive-file disclosure or integrity impact under the app's OS permissions.\nEvidence: User-controlled filename is joined directly to UPLOAD_FOLDER for both save and send_file, without canonical containment checks or safe filename handling.",
+                  "mitigation": "Generate server-side opaque filenames and store them separately from display names.\n\nResolve canonical paths and enforce containment within the upload directory; reject traversal and symlink escapes.\n\nRestrict file upload types, sizes, and access; store outside executable/web-served paths."
+                }
+              ],
+              "hasOpenThreats": true,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "6a7b3454-eafb-5e44-a3ab-3c3189022666"
+              },
+              "target": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "vertices": [
+                {
+                  "x": 790,
+                  "y": 405
+                },
+                {
+                  "x": 875,
+                  "y": 440
+                }
+              ],
+              "id": "7c7bbf33-3f0a-5c8a-aa07-fe9b8011113e",
+              "labels": [
+                {
+                  "position": 0.55,
+                  "attrs": {
+                    "text": {
+                      "text": "F08 Download file",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 17,
+              "description": "Challenge file bytes selected by a route filename and returned as an attachment. Protocol: Local filesystem read.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasNoOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "target": {
+                "id": "65faf1bb-4be7-564d-a4b5-29bc37df08e4"
+              },
+              "vertices": [
+                {
+                  "x": 790,
+                  "y": 485
+                },
+                {
+                  "x": 885,
+                  "y": 590
+                }
+              ],
+              "id": "e35455c6-ea9f-5dff-a821-8215a951ccde",
+              "labels": [
+                {
+                  "position": 0.52,
+                  "attrs": {
+                    "text": {
+                      "text": "F09 Session cookie",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 18,
+              "description": "Session cookie containing user_id and role; signed using SECRET_KEY. Protocol: Flask cookie session.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasNoOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "88eb3a0f-d78a-55ca-a403-7aad1fe3fff6"
+              },
+              "target": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "vertices": [
+                {
+                  "x": 300,
+                  "y": 200
+                },
+                {
+                  "x": 455,
+                  "y": 325
+                }
+              ],
+              "id": "a8056a1c-13f0-557c-a85d-5010131474af",
+              "labels": [
+                {
+                  "position": 0.68,
+                  "attrs": {
+                    "text": {
+                      "text": "F10 Cookie request",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 19,
+              "description": "Subsequent browser requests carrying the session cookie. Protocol: HTTP Cookie header.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasNoOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasNoOpenThreats isInScope"
+                }
+              }
+            },
+            {
+              "type": "tm.Flow",
+              "size": {
+                "width": 10,
+                "height": 10
+              },
+              "smooth": true,
+              "source": {
+                "id": "78d498d9-eb23-595f-a946-6d272f0d3d92"
+              },
+              "target": {
+                "id": "10449d88-59bf-5b42-a6dc-f77f68f9ba09"
+              },
+              "vertices": [
+                {
+                  "x": 300,
+                  "y": 640
+                },
+                {
+                  "x": 455,
+                  "y": 520
+                }
+              ],
+              "id": "0cf1d6af-9fd2-56e3-a2b7-9efedde84256",
+              "labels": [
+                {
+                  "position": 0.45,
+                  "attrs": {
+                    "text": {
+                      "text": "F11 Runtime config",
+                      "font-weight": "400",
+                      "font-size": "small"
+                    }
+                  }
+                }
+              ],
+              "z": 20,
+              "description": "Local runtime configuration including SECRET_KEY; app starts with debug=True. Protocol: Process environment / local runtime.",
+              "threats": [],
+              "hasOpenThreats": false,
+              "outOfScope": false,
+              "attrs": {
+                ".marker-target": {
+                  "class": "marker-target hasNoOpenThreats isInScope"
+                },
+                ".connection": {
+                  "class": "connection hasNoOpenThreats isInScope"
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  }
+}
