@@ -142,8 +142,10 @@ def login():
         identity=request.form.get("identity","").strip()
         password=request.form.get("password","")
         # Search by username or email.
-        sql = "SELECT * FROM users WHERE username = '%s' OR email = '%s'" % (identity, identity)
-        user=db().execute(sql).fetchone()
+        user = db().execute(
+       "SELECT * FROM users WHERE username = ? OR email = ?",
+        (identity, identity)
+          ).fetchone()
         if user and check_password_hash(user["password_hash"],password):
             session["user_id"]=user["id"]; session["role"]=user["role"]
             return redirect("/dashboard")
@@ -316,9 +318,19 @@ def api_challenge(cid):
 @app.route("/api/team/<int:tid>/activity")
 @login_required
 def api_team_activity(tid):
-    rows=db().execute("""SELECT submissions.id,users.username,submissions.submitted_flag,
+    membership = db().execute(
+        "SELECT 1 FROM members WHERE team_id = ? AND user_id = ?",
+        (tid, session["user_id"])
+    ).fetchone()
+
+    if not membership:
+        abort(404)
+
+    rows = db().execute("""SELECT submissions.id,users.username,submissions.submitted_flag,
       submissions.is_correct,submissions.submitted_at FROM submissions JOIN users
-      ON users.id=submissions.user_id WHERE submissions.team_id=? ORDER BY submissions.id DESC""",(tid,)).fetchall()
+      ON users.id=submissions.user_id WHERE submissions.team_id=? ORDER BY submissions.id DESC""",
+      (tid,)).fetchall()
+
     return jsonify([dict(r) for r in rows])
 
 if __name__=="__main__":
