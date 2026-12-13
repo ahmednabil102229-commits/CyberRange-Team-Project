@@ -1,13 +1,12 @@
-import os, sqlite3, uuid
-import os, secrets, sqlite3
+import os, secrets, sqlite3, uuid
 from functools import wraps
 from flask import Flask, g, request, session, redirect, url_for, flash, jsonify, abort, send_from_directory, render_template_string, current_app
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
-# F11: no secret in source code. Set SECRET_KEY in the environment for any real deployment; without it a random
-# key is generated per process (sessions then stop working after a restart, which is the safe failure mode).
+# BEGIN F11 finding documentation by Ahmed Farouk (Member 2): this configuration
+# removes the committed fallback key and makes the session-cookie policy explicit.
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
@@ -15,6 +14,7 @@ app.config.update(
     # Secure by default; for plain-http local demos only: COOKIE_SECURE=0
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") != "0",
 )
+# END F11 key and cookie-policy remediation evidence (Ahmed Farouk).
 app.config["DATABASE"] = os.path.join(app.root_path, "instance", "cyberrange.sqlite")
 app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "instance", "uploads")
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
@@ -216,6 +216,8 @@ def challenge(challenge_id):
       {% if c.file_name %}<a href="/challenge-file/{{c.file_name}}">Download challenge file</a>{% endif %}
       <form method=post action="/submit/{{c.id}}"><label>Flag</label><input name=flag><button>Submit flag</button></form>""", c=c)
 
+# BEGIN F6 finding documented by Ahmed Farouk (Member 2): the unique database
+# index and idempotent insert below enforce one solve per team and challenge.
 @app.route("/submit/<int:challenge_id>", methods=["POST"])
 @login_required
 def submit(challenge_id):
@@ -235,6 +237,7 @@ def submit(challenge_id):
     else: flash("Incorrect flag.")
     conn.commit()
     return redirect(f"/challenge/{challenge_id}")
+# END F6 duplicate-solve evidence (Ahmed Farouk).
 
 @app.route("/leaderboard/<int:cid>")
 @login_required
@@ -360,5 +363,7 @@ def api_team_activity(tid):
 
 if __name__=="__main__":
     with app.app_context(): setup()
-    # F11: debug is off unless explicitly requested for local work (FLASK_DEBUG=1)
+    # BEGIN F11 debug remediation documented by Ahmed Farouk (Member 2): debug is off
+    # by default; opt in only for local work with FLASK_DEBUG=1.
     app.run(host="127.0.0.1",port=5000)
+    # END F11 debug remediation evidence (Ahmed Farouk).
