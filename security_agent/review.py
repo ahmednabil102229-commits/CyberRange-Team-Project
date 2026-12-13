@@ -37,10 +37,20 @@ def changed_lines(base: str, head: str) -> tuple[dict[str, set[int]], list[str]]
         raise RuntimeError(f"Cannot read PR diff ({base}...{head}): {err.strip() or out.strip()}")
     files: dict[str, set[int]] = defaultdict(set)
     current: str | None = None
-    for line in out.splitlines():
+    diff_lines = out.splitlines()
+    for index, line in enumerate(diff_lines):
         if line.startswith("+++ "):
             path = line[4:].split("\t", 1)[0]
-            current = None if path == "/dev/null" else path.removeprefix("b/").removeprefix("./")
+            if path == "/dev/null":
+                # Keep deleted paths in the diff map with no added lines. The
+                # scanner will skip them because they no longer exist in HEAD.
+                if index and diff_lines[index - 1].startswith("--- "):
+                    old_path = diff_lines[index - 1][4:].split("\t", 1)[0]
+                    if old_path != "/dev/null":
+                        files.setdefault(old_path.removeprefix("a/").removeprefix("./"), set())
+                current = None
+            else:
+                current = path.removeprefix("b/").removeprefix("./")
             if current:
                 files.setdefault(current, set())
         elif line.startswith("@@") and current:
@@ -48,11 +58,11 @@ def changed_lines(base: str, head: str) -> tuple[dict[str, set[int]], list[str]]
             if match:
                 start, count = int(match.group(1)), int(match.group(2) or 1)
                 files[current].update(range(start, start + count))
-    return dict(files), out.splitlines()
+    return dict(files), diff_lines
 
 
-def in_scope(file: str, line: int, changes: dict[str, set[int]]) -> bool:
-    return file in changes and line in changes[file]
+def in_scope(file: str, line_start: int, line_end: int, changes: dict[str, set[int]]) -> bool:
+    return file in changes and any(line_start <= line <= line_end for line in changes[file])
 
 
 def stable_id(file: str, line: int, rule: str, title: str) -> str:
@@ -116,6 +126,11 @@ def scanner_findings(changes: dict[str, set[int]]) -> tuple[list[dict[str, Any]]
             if name == "bandit":
                 file = normalize_scanner_path(str(item.get("filename", "")))
                 line = int(item.get("line_number") or 1)
+                line_range = item.get("line_range")
+                line_end = line
+                if isinstance(line_range, list):
+                    for value in line_range:
+                        line_end = max(line_end, int(value))
                 rule = str(item.get("test_id", "bandit"))
                 title = str(item.get("issue_text", rule))
                 raw_sev = str(item.get("issue_severity", "MEDIUM")).upper()
@@ -126,6 +141,8 @@ def scanner_findings(changes: dict[str, set[int]]) -> tuple[list[dict[str, Any]]
                 loc = item.get("start", {})
                 file = normalize_scanner_path(str(loc.get("path", "")))
                 line = int(loc.get("line") or 1)
+                end = item.get("end", {})
+                line_end = max(line, int(end.get("line") or line))
                 rule = str(item.get("check_id", "semgrep"))
                 extra = item.get("extra", {})
                 title = str(extra.get("message", rule)).splitlines()[0]
@@ -133,9 +150,9 @@ def scanner_findings(changes: dict[str, set[int]]) -> tuple[list[dict[str, Any]]
                 severity = {"error": "high", "warning": "medium", "info": "low"}.get(severity, "medium")
                 confidence = "medium"
                 evidence = str(extra.get("lines", ""))
-            if not in_scope(file, line, changes):
+            if not in_scope(file, line, line_end, changes):
                 continue
-            findings.append({"source": name, "file": file, "line_start": line, "line_end": line,
+            findings.append({"source": name, "file": file, "line_start": line, "line_end": line_end,
                              "rule_id": rule, "title": title, "severity": severity,
                              "confidence": confidence, "evidence": evidence.strip()})
     return findings, scanner_status
@@ -154,27 +171,27 @@ def classify(f: dict[str, Any]) -> dict[str, Any]:
     text = (f["title"] + " " + f["rule_id"] + " " + f["evidence"] + " " + f["context"]).lower()
     # Explanations are intentionally explicit and remain recommendations for human validation.
     if any(k in text for k in ("sql", "injection", "command injection")):
-        stride, why = "Tampering", "Untrusted input may alter a command or query; confirm parameterization and input flow."
+        category, stride, why = "Injection / unsafe query or command handling", "Tampering", "Untrusted input may alter a command or query; confirm parameterization and input flow."
         impact, fix = "An attacker may read or change data or execute unintended operations.", "Use parameterized queries or safe APIs and validate input at the boundary."
     elif any(k in text for k in ("xss", "cross-site scripting", "template")):
-        stride, why = "Tampering", "Unescaped attacker-controlled content may execute in another user's browser."
+        category, stride, why = "Cross-site scripting / output encoding", "Tampering", "Unescaped attacker-controlled content may execute in another user's browser."
         impact, fix = "Session theft, unauthorized actions, or malicious content may affect users.", "Use context-aware escaping and avoid rendering untrusted HTML."
     elif any(k in text for k in ("secret", "password", "credential", "token")):
-        stride, why = "Information Disclosure", "A credential or sensitive value may be exposed in source or output."
+        category, stride, why = "Secrets and credential management", "Information Disclosure", "A credential or sensitive value may be exposed in source or output."
         impact, fix = "An exposed credential may enable unauthorized access.", "Remove the secret, rotate it, and load it from a managed secret store."
     elif any(k in text for k in ("path", "traversal", "file", "upload")):
-        stride, why = "Elevation of Privilege", "A user-controlled path or uploaded file may cross an intended access boundary."
+        category, stride, why = "Path traversal / unsafe file handling", "Elevation of Privilege", "A user-controlled path or uploaded file may cross an intended access boundary."
         impact, fix = "An attacker may read, overwrite, or serve files outside the intended area.", "Canonicalize and constrain paths; validate file type, name, and destination."
     elif any(k in text for k in ("csrf", "cross-site request")):
-        stride, why = "Spoofing", "A forged cross-site request may act with a user's authenticated session."
+        category, stride, why = "Cross-site request forgery", "Spoofing", "A forged cross-site request may act with a user's authenticated session."
         impact, fix = "An attacker may cause a victim to perform an unintended state change.", "Apply CSRF tokens and appropriate SameSite cookie protections."
     elif any(k in text for k in ("debug", "assert", "weak hash", "crypto")):
-        stride, why = "Information Disclosure", "The flagged behavior may disclose internals or weaken a security control."
+        category, stride, why = "Security configuration / cryptography", "Information Disclosure", "The flagged behavior may disclose internals or weaken a security control."
         impact, fix = "Sensitive implementation details or data protections may be weakened.", "Remove debug behavior and use established cryptographic primitives."
     else:
-        stride, why = "Repudiation", "The scanner identifies a security-sensitive pattern; inspect its data flow and trust boundaries."
+        category, stride, why = "Security-sensitive pattern; confirm category during review", "Repudiation", "The scanner identifies a security-sensitive pattern; inspect its data flow and trust boundaries."
         impact, fix = "The effect depends on reachability and surrounding controls; verify before release.", "Use the safe alternative recommended for this rule and add a regression test."
-    f.update({"stride": stride, "stride_reason": why, "impact": impact, "remediation": fix,
+    f.update({"security_category": category, "stride": stride, "stride_reason": why, "impact": impact, "remediation": fix,
               "explanation": "Scanner evidence is correlated with the changed line and nearby source context. Human reviewers must confirm exploitability, reachability, and existing controls.",
               "human_review_status": "needs_review"})
     return f
@@ -273,8 +290,9 @@ def normalize(raw: list[dict[str, Any]], decisions: list[dict[str, Any]]) -> lis
         lead = dict(max(group, key=lambda x: SEVERITY_RANK.get(x["severity"], 0)))
         lead["sources"] = sorted({x["source"] for x in group})
         lead["related_rules"] = sorted({x["rule_id"] for x in group})
+        lead["line_end"] = max(x["line_end"] for x in group)
         lead["alerts"] = [
-            {key: x.get(key, "") for key in ("source", "rule_id", "title", "severity", "confidence", "evidence")}
+            {key: x.get(key, "") for key in ("source", "rule_id", "title", "line_start", "line_end", "severity", "confidence", "evidence")}
             for x in group
         ]
         lead["correlation"] = (
@@ -316,7 +334,8 @@ def write_reports(report: dict[str, Any]) -> None:
     if not report["findings"]:
         lines.append("No actionable scanner findings were returned on changed lines. This is not a guarantee that the PR is secure.")
     for f in report["findings"]:
-        lines += [f"### {f['finding_id']} — {f['title']}", "", f"- **Location:** `{f['file']}:{f['line_start']}`", f"- **Severity / confidence:** {f['severity']} / {f['confidence']}", f"- **Context triage:** {f['context_assessment']} — {f['context_assessment_reason']}", f"- **STRIDE:** {f['stride']} — {f['stride_reason']}", f"- **Correlation:** {f['correlation']}", f"- **Sources / rules:** {', '.join(f['sources'])} ({', '.join(f['related_rules'])})", f"- **Status:** {f['human_review_status']}", f"- **Evidence:** {f['evidence'] or 'See context below.'}", f"- **Explanation:** {f['explanation']}", f"- **Impact:** {f['impact']}", f"- **Recommended remediation:** {f['remediation']}"]
+        line_range = str(f["line_start"]) if f["line_end"] == f["line_start"] else f"{f['line_start']}-{f['line_end']}"
+        lines += [f"### {f['finding_id']} — {f['title']}", "", f"- **File:** `{f['file']}`", f"- **Line number(s):** `{line_range}`", f"- **Severity:** {f['severity']}", f"- **Confidence:** {f['confidence']}", f"- **Security category:** {f['security_category']}", f"- **STRIDE mapping:** {f['stride']} — {f['stride_reason']}", f"- **Context triage:** {f['context_assessment']} — {f['context_assessment_reason']}", f"- **Correlation:** {f['correlation']}", f"- **Sources / rules:** {', '.join(f['sources'])} ({', '.join(f['related_rules'])})", f"- **Human-review status:** {f['human_review_status']}", f"- **Evidence:** {f['evidence'] or 'See context below.'}", f"- **Explanation:** {f['explanation']}", f"- **Potential impact:** {f['impact']}", f"- **Recommended remediation:** {f['remediation']}"]
         if len(f.get("alerts", [])) > 1:
             lines += ["", "**Scanner alerts:**"]
             for alert in f["alerts"]:
@@ -347,8 +366,9 @@ def main() -> int:
               "base": args.base, "head": args.head, "changed_files": sorted(changes),
               "changed_lines": {k: sorted(v) for k, v in changes.items()}, "scanners": scanner_status,
               "false_positive_ledger_warnings": ledger_warnings,
+              "finding_required_fields": ["finding_id", "title", "file", "line_start", "line_end", "severity", "confidence", "security_category", "stride", "evidence", "explanation", "impact", "remediation", "human_review_status"],
               "findings": findings, "human_approval_required": True,
-              "limitations": ["Static analysis only; exploitability and business context require human review.", "Findings are restricted to scanner-reported locations on changed lines.", "Unavailable scanners are reported and reduce coverage."]}
+              "limitations": ["Static analysis only; exploitability and business context require human review.", "Security category and STRIDE labels are heuristic triage and require human confirmation.", "Findings are restricted to scanner-reported locations that overlap changed lines.", "Unavailable scanners are reported and reduce coverage."]}
     write_reports(report)
     print(f"Wrote {REPORT_DIR / 'security-review.md'} and security-review.json ({len(findings)} findings).")
     return 0

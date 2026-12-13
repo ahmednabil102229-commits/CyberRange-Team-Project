@@ -39,3 +39,12 @@ From the project root, use `run_tests.bat` for the current code or
 To check one member's pair, pass its test folder to `run_tests.bat`, for example
 `run_tests.bat tests\member1_f3_f9`. The baseline runner is expected to show failures for
 findings present in the saved pre-edit source.
+
+
+## Run Agent 
+python -m unittest discover -s security_agent -p "test_*.py"
+
+python -m pip install -r security_agent/requirements.txt
+git fetch origin main
+$base = git merge-base origin/main HEAD
+python -m security_agent.review --base $base --head HEAD
