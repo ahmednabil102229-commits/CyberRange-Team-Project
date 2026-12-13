@@ -12,7 +12,7 @@
 - **Severity:** High. Any player can exploit it with one request.
 - **Remediation:** parameterized query (`LIKE ?`).
 - **After fix:** both payloads return no results.
-- **Regression test:** `tests/test_f2_search.py`
+- **Regression test:** `tests/member3_f2_f7/test_f2_search.py`
 - **Related open issue:** `q` is still concatenated into the page template (`{{7*7}}` renders as `49`). See the [F9 finding](F3%20and%20F9%20Report.md); it needs a separate fix.
 
 ## F7: Path traversal and unrestricted file upload
@@ -28,4 +28,4 @@
 - **Severity:** Critical. The read needs only a player account; with F3 any player can also become an author and write files.
 - **Remediation:** `send_from_directory`, `secure_filename`, extension allowlist, random filename prefix, 5 MB size limit.
 - **After fix:** download returns 404, the traversal name is saved safely inside uploads, `shell.py` returns 400.
-- **Regression test:** `tests/test_f7_files.py` (3 tests fail before the fix, all pass after).
+- **Regression test:** `tests/member3_f2_f7/test_f7_files.py` (3 tests fail before the fix, all pass after).

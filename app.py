@@ -1,8 +1,93 @@
-import os, secrets, sqlite3, uuid
+import hmac, os, secrets, sqlite3, uuid
+from collections import defaultdict, deque
 from functools import wraps
-from flask import Flask, g, request, session, redirect, url_for, flash, jsonify, abort, send_from_directory, render_template_string, current_app
+from math import ceil
+from threading import Lock
+from time import monotonic
+from flask import Flask, Response, g, request, session, redirect, url_for, flash, jsonify, abort, send_from_directory, render_template_string, current_app
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
+
+# BEGIN F10/F12 protection dependencies by Ahmed Farouk (Member 6).
+# These built-in Python modules support the inline CSRF and rate-limit checks below.
+# END F10/F12 protection dependencies (Ahmed Farouk, Member 6).
+
+# BEGIN F10/F12 protections by Ahmed Farouk (Member 6).
+DEFAULT_RATE_LIMITS = {
+    "login": (5, 60),       # 5 attempts per minute per IP
+    "register": (5, 3600),  # 5 registrations per hour per IP
+    "submit": (20, 60),     # 20 flag submissions per minute per IP
+    "join_team": (10, 60),  # 10 invite-code attempts per minute per IP
+}
+
+
+def csrf_token():
+    """Return a stable random CSRF token for the current session."""
+    token = session.get("_csrf_token")
+    if token is None:
+        token = secrets.token_urlsafe(32)
+        session["_csrf_token"] = token
+    return token
+
+
+def _reject_invalid_csrf_request():
+    if request.method in {"GET", "HEAD", "OPTIONS", "TRACE"}:
+        return None
+
+    # Keep ordinary unit tests compatible; the F10 regression test opts in.
+    if current_app.testing and not current_app.config.get("CSRF_PROTECT_TESTING", False):
+        return None
+
+    expected = session.get("_csrf_token")
+    provided = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
+    if not expected or not provided or not hmac.compare_digest(expected, provided):
+        abort(400, description="A valid CSRF token is required.")
+
+
+def configure_csrf_protection(app):
+    """Install token generation and checks on unsafe HTTP methods."""
+    app.jinja_env.globals["csrf_token"] = csrf_token
+    app.before_request(_reject_invalid_csrf_request)
+
+
+def configure_rate_limiting(app, _db=None):
+    """Limit login, flag-submit, and team-invite POSTs by client IP."""
+    lock = Lock()
+    attempts = defaultdict(deque)
+
+    @app.before_request
+    def enforce_sensitive_action_limits():
+        if request.method != "POST":
+            return None
+        if current_app.testing and not current_app.config.get("RATE_LIMIT_TESTING", False):
+            return None
+
+        rules = current_app.config.get("RATE_LIMIT_RULES", DEFAULT_RATE_LIMITS)
+        rule = rules.get(request.endpoint)
+        if not rule:
+            return None
+
+        limit, window_seconds = rule
+        now = monotonic()
+        # Include the configured database path so isolated test apps don't share buckets.
+        key = (str(current_app.config.get("DATABASE", "")), request.endpoint,
+               request.remote_addr or "unknown")
+        with lock:
+            bucket = attempts[key]
+            while bucket and now - bucket[0] >= window_seconds:
+                bucket.popleft()
+            if len(bucket) >= limit:
+                retry_after = max(1, ceil(window_seconds - (now - bucket[0])))
+                return Response(
+                    "Too many requests. Please wait before trying again.\n",
+                    status=429,
+                    headers={"Retry-After": str(retry_after)},
+                    mimetype="text/plain",
+                )
+            bucket.append(now)
+
+        return None
+# END F10/F12 protections (Ahmed Farouk, Member 6).
 
 app = Flask(__name__)
 # BEGIN F11 finding documentation by Hossam Samir: this configuration
@@ -33,7 +118,12 @@ button{padding:10px 16px;background:#55cdbb;border:0;border-radius:5px;cursor:po
 small,.muted{color:#a9b7c8}.flash{background:#493c22;padding:10px;margin:10px 0}
 table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px solid #34475e;text-align:left}
 </style></head><body>
-<nav><a href="/dashboard">CyberRange</a><a href="/profile">Profile</a><a href="/logout">Logout</a></nav>
+<nav><a href="/dashboard">CyberRange</a><a href="/profile">Profile</a>
+<form method="post" action="/logout" style="display:inline;margin:0">
+  <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Logout</button>
+  <!-- END F10 token field (Ahmed Farouk, Member 6). -->
+</form></nav>
 {% for m in get_flashed_messages() %}<div class="flash">{{m}}</div>{% endfor %}
 {{ body|safe }}
 </body></html>
@@ -144,6 +234,11 @@ def get_visible_challenge(cid):
 def initialize():
     setup()
 
+# BEGIN F10/F12 request protections by Ahmed Farouk (Member 6).
+configure_csrf_protection(app)
+configure_rate_limiting(app, db)
+# END F10/F12 request protections (Ahmed Farouk, Member 6).
+
 @app.route("/")
 def index(): return redirect("/dashboard" if session.get("user_id") else "/login")
 
@@ -159,11 +254,17 @@ def register():
             cur=db().execute("INSERT INTO users(username,email,password_hash) VALUES(?,?,?)",
                 (username,email,generate_password_hash(password)))
             db().commit()
+            # BEGIN F10 session-token rotation by Ahmed Farouk (Member 6).
+            session.pop("_csrf_token", None)
+            # END F10 session-token rotation (Ahmed Farouk, Member 6).
             session["user_id"]=cur.lastrowid
             return redirect("/dashboard")
         except Exception:
             flash("Registration failed."); return redirect("/register")
     return page("""<h1>Create player account</h1><form method=post>
+      <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
+      <input type=hidden name=csrf_token value="{{ csrf_token() }}">
+      <!-- END F10 token field (Ahmed Farouk, Member 6). -->
       Username<input name=username><Email><input name=email><label>Password</label><input name=password type=password>
       <button>Create account</button></form>""")
 
@@ -180,19 +281,27 @@ def login():
           ).fetchone()
         # END F1 parameterized login query (Ahmed Nabil).
         if user and check_password_hash(user["password_hash"],password):
+            # BEGIN F10 session-token rotation by Ahmed Farouk (Member 6).
+            session.pop("_csrf_token", None)
+            # END F10 session-token rotation (Ahmed Farouk, Member 6).
             session["user_id"]=user["id"]; session["role"]=user["role"]
             return redirect("/dashboard")
         flash("Invalid credentials.")
     return page("""<h1>Sign in to CyberRange</h1><form method=post>
+      <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
+      <input type=hidden name=csrf_token value="{{ csrf_token() }}">
+      <!-- END F10 token field (Ahmed Farouk, Member 6). -->
       <label>Username or email</label><input name=identity>
       <label>Password</label><input name=password type=password><button>Sign in</button></form>
       <p>Demo: admin / AdminPass!2026 · maya / MayaPass!2026 · omar / OmarPass!2026 · sara / SaraPass!2026</p>
       <a href=/register>Register</a>""")
 
-@app.route("/logout")
+# BEGIN F10 logout CSRF remediation by Ahmed Farouk (Member 6).
+@app.route("/logout", methods=["POST"])
 def logout():
-    session.pop("user_id",None)
+    session.clear()
     return redirect("/login")
+# END F10 logout CSRF remediation (Ahmed Farouk, Member 6).
 
 @app.route("/dashboard")
 @login_required
@@ -225,7 +334,11 @@ def challenge(challenge_id):
       <div class=card>{{c.description}}</div>
       <details><summary>Hint</summary><p>{{c.hint}}</p></details>
       {% if c.file_name %}<a href="/challenge-file/{{c.file_name}}">Download challenge file</a>{% endif %}
-      <form method=post action="/submit/{{c.id}}"><label>Flag</label><input name=flag><button>Submit flag</button></form>""", c=c)
+      <form method=post action="/submit/{{c.id}}">
+      <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
+      <input type=hidden name=csrf_token value="{{ csrf_token() }}">
+      <!-- END F10 token field (Ahmed Farouk, Member 6). -->
+      <label>Flag</label><input name=flag><button>Submit flag</button></form>""", c=c)
 
 # BEGIN F6 finding documented by Hossam Samir: the unique database
 # index and idempotent insert below enforce one solve per team and challenge.
@@ -276,20 +389,23 @@ def join_team():
     db().execute("INSERT OR IGNORE INTO members(team_id,user_id) VALUES(?,?)",(team_id,session["user_id"]))
     db().commit(); return redirect(f"/team/{team_id}")
 
-# BEGIN F3 finding documented by Ahmed Farouk (Member 2): this handler trusts
-# the client-supplied role and writes it to the current user's database record.
+# BEGIN F3 remediation documented by Ahmed Farouk (Member 2): self-service
+# profile updates accept email only and never trust a client-supplied role.
 @app.route("/profile",methods=["GET","POST"])
 @login_required
 def profile():
     if request.method=="POST":
-        role=request.form.get("role"); email=request.form.get("email","")
-        if role: db().execute("UPDATE users SET role=? WHERE id=?",(role,session["user_id"]))
+        email=request.form.get("email","")
         db().execute("UPDATE users SET email=? WHERE id=?",(email,session["user_id"]))
         db().commit(); flash("Profile updated."); return redirect("/profile")
     u=db().execute("SELECT * FROM users WHERE id=?",(session["user_id"],)).fetchone()
-    return page("""<h1>Profile</h1><form method=post><label>Email</label><input name=email value="{{u.email}}">
-      <label>Role preference</label><input name=role value="{{u.role}}"><button>Save</button></form>""",u=u)
-# END F3 vulnerable role-assignment evidence (Ahmed Farouk).
+    return page("""<h1>Profile</h1><form method=post>
+      <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
+      <input type=hidden name=csrf_token value="{{ csrf_token() }}">
+      <!-- END F10 token field (Ahmed Farouk, Member 6). -->
+      <label>Email</label><input name=email value="{{u.email}}">
+      <p>Role: {{u.role}}</p><button>Save</button></form>""",u=u)
+# END F3 self-service role-protection remediation (Ahmed Farouk).
 
 # BEGIN F7 download containment documented by Ahmed Sayed.
 @app.route("/challenge-file/<path:filename>")
@@ -298,8 +414,8 @@ def challenge_file(filename):
     return send_from_directory(app.config["UPLOAD_FOLDER"],filename,as_attachment=True)
 # END F7 download containment (Ahmed Sayed).
 
-# BEGIN F9 finding documented by Ahmed Farouk (Member 2): q is concatenated into
-# template source before page() compiles it, allowing Jinja expression evaluation.
+# BEGIN F9 remediation documented by Ahmed Farouk (Member 2): keep q as template
+# data and render results through a constant, autoescaped template.
 @app.route("/search")
 @login_required
 def search():
@@ -311,9 +427,10 @@ def search():
     ).fetchall()
     # END F2 parameterized-query fix (Ahmed Sayed).
 
-    return page("<h1>Search</h1><form><input name=q value='" + q + "'><button>Search</button></form><ul>" +
-                "".join(f"<li><a href=/challenge/{r['id']}>{r['title']}</a></li>" for r in rows) + "</ul>")
-# END F9 vulnerable template-source evidence (Ahmed Farouk).
+    return page("""<h1>Search</h1><form><input name=q value="{{q}}"><button>Search</button></form><ul>
+      {% for r in rows %}<li><a href=/challenge/{{r.id}}>{{r.title}}</a></li>{% endfor %}</ul>""",
+                q=q, rows=rows)
+# END F9 safe search-template remediation (Ahmed Farouk).
 @app.route("/manage")
 @role_required("admin","author")
 def manage():
@@ -340,6 +457,9 @@ def new_challenge():
            request.form.get("hint"),filename))
         db().commit(); return redirect("/manage")
     return page("""<h1>New challenge</h1><form method=post enctype=multipart/form-data>
+      <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
+      <input type=hidden name=csrf_token value="{{ csrf_token() }}">
+      <!-- END F10 token field (Ahmed Farouk, Member 6). -->
       <label>Title</label><input name=title><label>Category</label><input name=category>
       <label>Description</label><textarea name=description></textarea><label>Points</label><input name=points type=number>
       <label>Flag</label><input name=flag><label>Hint</label><textarea name=hint></textarea>

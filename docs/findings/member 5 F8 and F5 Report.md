@@ -29,7 +29,7 @@ Any registered player can plant it through the username, but the victim must ope
 ## Remediation
 Pages pass data as template variables, so Jinja escapes it. The `|safe` filter was removed.
 
-## Regression tests (tests/test_f8.py)
+## Regression tests (`tests/member5_f5_f8/test_f8.py`)
 Before the fix: 9 failed, 32 passed. After the fix: 41 passed.
 
 
@@ -88,7 +88,7 @@ scrypt hashes, so they are not exposed in plain text. Medium.
 ## After the fix
 `/api/challenge/3` returns `Not Found` for a player.
 
-## Regression tests (`tests/test_f5.py`)
+## Regression tests (`tests/member5_f5_f8/test_f5.py`)
 Before the fix: 4 F5 tests failed (full run: 4 failed, 22 passed). After: full run 26 passed.
 The fifth test checks that an admin can still preview an unpublished challenge.
 

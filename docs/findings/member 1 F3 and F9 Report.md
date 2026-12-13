@@ -5,7 +5,7 @@
 | IDs | F3, F9 |
 | Owner | Ahmed Farouk (Member 2) |
 | Affected routes | `POST /profile`; authenticated `GET /search?q=...` |
-| Status | Open in the current `app.py` |
+| Status | Fixed in the current `app.py` |
 
 ## F3 — Role escalation through `/profile`
 
@@ -16,7 +16,7 @@
 | Attacker | Authenticated player |
 | Impacted assets | User roles, admin functions, challenge and announcement management |
 
-### Finding
+### Vulnerability before the fix
 
 The self-service profile handler reads `role` from the POST form and writes it directly to the current user's database row. It does not restrict role changes to an administrator or validate that the requested role is safe. A player can submit `role=admin`; the authorization decorator checks the role stored in the database, so the new privilege applies to subsequent requests.
 
@@ -28,7 +28,7 @@ The self-service profile handler reads `role` from the POST form and writes it d
 
 **Expected:** the profile update must preserve the player's role, and administrator-only routes must remain forbidden.
 
-**Actual from code review:** the handler updates `users.role` from the submitted value, after which `role_required()` reads that updated role from the database.
+**Before the fix:** the handler updated `users.role` from the submitted value, after which `role_required()` read the changed role from the database. The current handler updates email only and displays the role without accepting it as an editable field.
 
 ### Impact
 
@@ -49,7 +49,7 @@ Any authenticated player can grant themselves administrator privileges, access m
 | Attacker | Authenticated player |
 | Impacted assets | Server-side template context, application data, server |
 
-### Finding
+### Vulnerability before the fix
 
 The search handler concatenates the untrusted `q` parameter into an HTML string and passes that string to `page()`. `page()` compiles the string with `render_template_string`, so Jinja syntax supplied in `q` is evaluated as template source. The existing F2/F7 report notes the harmless expression `{{7*7}}` rendering as `49`.
 
@@ -59,13 +59,11 @@ The search handler concatenates the untrusted `q` parameter into an HTML string 
 2. Request `/search?q=%7B%7B7*7%7D%7D`.
 3. Observe the evaluated expression in the rendered search field.
 
-**Expected:** the query is displayed as ordinary text.
-
-**Actual from code review:** user input is part of the Jinja source before template compilation, which evaluates template expressions on the server.
+**Before the fix:** user input became part of the Jinja source before template compilation, evaluating expressions on the server. The current search route uses a constant template and passes `q` as a variable.
 
 ### Scope and impact
 
-The current code confirms template evaluation through the `/search` path. The prioritization table also lists announcements, but the current dashboard passes announcement values as data to a static template; this review does not confirm a separate announcement SSTI path. The project severity is Critical; arbitrary server-side code execution should be demonstrated separately before claiming it as a confirmed impact.
+The confirmed historical path was `/search`. The prioritization table also listed announcements, but a separate announcement SSTI path was not confirmed by this review. The project severity was Critical; arbitrary server-side code execution was not demonstrated.
 
 ### Remediation
 
@@ -75,4 +73,4 @@ The current code confirms template evaluation through the `/search` path. The pr
 
 ## Review notes
 
-These findings are based on the current source code. No exploit or test suite was run for this report. The related source comments in `app.py` mark the F3 and F9 evidence and credit Ahmed Farouk.
+The current handlers include the F3 and F9 remediations. Security regression checks are in [tests/member1_f3_f9/test_f3_f9.py](../../tests/member1_f3_f9/test_f3_f9.py); they assert that a player cannot promote themselves and that Jinja expressions in `q` stay literal. The begin/end source comments credit Ahmed Farouk. The full project suite passed with 45 tests after the test organization update.

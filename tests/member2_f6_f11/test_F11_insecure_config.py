@@ -4,7 +4,8 @@ import sys
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, PROJECT_ROOT)
 import app as app_module  # noqa: E402
 
 _PASSWORDS = {"maya": "MayaPass!2026", "omar": "OmarPass!2026", "sara": "SaraPass!2026", "admin": "AdminPass!2026"}
@@ -59,15 +60,20 @@ def db_conn(app):
 import ast
 import subprocess
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = PROJECT_ROOT
 OLD_DEFAULT = "cyberrange-dev-secret-change-me"
+SOURCE_PATH = os.environ.get("CYBERRANGE_APP_PATH", os.path.join(ROOT, "app.py"))
 
 
 def _import_app(**env):
     """Import app.py in a fresh interpreter with a controlled environment and print config values."""
     clean = {k: v for k, v in os.environ.items() if k not in ("SECRET_KEY", "FLASK_DEBUG", "COOKIE_SECURE")}
     clean.update(env)
-    code = ("import app; c=app.app.config; "
+    code = ("import importlib.util, os, sys; "
+            "p=os.environ.get('CYBERRANGE_APP_PATH'); "
+            "spec=importlib.util.spec_from_file_location('app',p) if p else importlib.util.find_spec('app'); "
+            "app=importlib.util.module_from_spec(spec); sys.modules['app']=app; spec.loader.exec_module(app); "
+            "c=app.app.config; "
             "print(c['SECRET_KEY']); print(app.app.debug); print(c['SESSION_COOKIE_SECURE'])")
     out = subprocess.run([sys.executable, "-c", code], cwd=ROOT, env=clean, capture_output=True, text=True, timeout=60)
     assert out.returncode == 0, out.stderr
@@ -75,7 +81,7 @@ def _import_app(**env):
 
 
 def test_F11_source_has_no_known_default_secret():
-    assert OLD_DEFAULT not in open(os.path.join(ROOT, "app.py")).read()
+    assert OLD_DEFAULT not in open(SOURCE_PATH).read()
 
 
 def test_F11_without_env_secret_key_is_random_and_strong():
@@ -91,7 +97,7 @@ def test_F11_secret_key_comes_from_environment():
 
 def test_F11_debug_is_off_by_default_and_not_hardcoded():
     assert _import_app()[1] == "False"
-    tree = ast.parse(open(os.path.join(ROOT, "app.py")).read())
+    tree = ast.parse(open(SOURCE_PATH).read())
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             for kw in node.keywords:

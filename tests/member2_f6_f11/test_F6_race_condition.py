@@ -5,7 +5,8 @@ import sys
 
 import pytest
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, PROJECT_ROOT)
 import app as app_module  # noqa: E402
 
 _PASSWORDS = {"maya": "MayaPass!2026", "omar": "OmarPass!2026", "sara": "SaraPass!2026", "admin": "AdminPass!2026"}

@@ -5,7 +5,7 @@
 | Owner | Ahmed Nabil |
 | Scope | Login SQL handling and team activity authorization |
 | Status | Fixed in the current `app.py` |
-| Evidence reviewed | Original fix commit `bafbf01`, current source, and `tests/test_member4.py` |
+| Evidence reviewed | Original fix commit `bafbf01`, current source, and `tests/member4_f1_f4/test_member4.py` |
 
 ## F1 — SQL injection in `/login`
 
@@ -26,7 +26,7 @@ The original login query interpolated the submitted identity into SQL text for b
 
 ### Regression evidence
 
-`tests/test_member4.py` checks valid login and verifies that a representative SQL-injection identity is rejected. The test suite was reviewed but not run for this report.
+`tests/member4_f1_f4/test_member4.py` checks valid login and verifies that a representative SQL-injection identity is rejected. Run this pair with `run_member4_tests.bat`.
 
 ## F4 — IDOR in team activity API
 
@@ -53,7 +53,7 @@ The original endpoint required a login but used the caller-supplied team ID dire
 
 ### Current remediation and regression evidence
 
-The handler checks for a `(team_id, user_id)` membership row before querying activity. The team ID and user ID are bound SQL parameters. `tests/test_member4.py` covers access to the caller’s own team, denial for another team, and denial for an unknown team. The test suite was reviewed but not run for this report.
+The handler checks for a `(team_id, user_id)` membership row before querying activity. The team ID and user ID are bound SQL parameters. `tests/member4_f1_f4/test_member4.py` covers access to the caller’s own team, denial for another team, and denial for an unknown team. Run this pair with `run_member4_tests.bat`.
 
 ## Review notes
 

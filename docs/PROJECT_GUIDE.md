@@ -12,16 +12,17 @@ Use this page to find the project files by purpose.
 ## Threat models and reports
 
 - [Dragon Threat Dragon JSON](threat-models/dragon/CyberRange_Threat_Model.json) and [PDF report](threat-models/dragon/Dragon_Modeling_Report.pdf).
-- [Microsoft `.tm7` model](threat-models/microsoft/CyberRange_Threat_Model.tm7), [modeling report](threat-models/microsoft/Microsoft_Modeling_Report.htm), and [threat report](threat-models/microsoft/Microsoft_Report.htm).
+- [Microsoft `.tm7` model](threat-models/microsoft/CyberRange_Threat_Model.tm7), [manual threat review](threat-models/microsoft/Microsoft_Threat_Review.md), and [generated report](threat-models/microsoft/Microsoft%20report.htm).
 
 ## Findings and supporting evidence
 
 - [Prioritization](findings/PRIORITIZATION.md) — ordered list of findings and severity.
-- [F1/F4 report](findings/F1%20and%20F4%20Report.md) — login SQL injection and team activity authorization.
-- [F2/F7 report](findings/REPORT_F2_F7.md) — Member 3 review details.
-- [F3/F9 report](findings/F3%20and%20F9%20Report.md) — role escalation and template injection.
-- [F6/F11 overview](findings/REPORT_F6_F11.md) — Member 2 findings, current status, and links to technical detail.
-- [F5/F8 report](findings/F8%20and%20F5%20Report.md) — API data exposure and stored XSS.
+- [F1/F4 report](findings/member%204%20F1%20and%20F4%20Report.md) — login SQL injection and team activity authorization.
+- [F2/F7 report](findings/member%203%20REPORT_F2_F7.md) — Member 3 review details.
+- [F3/F9 report](findings/member%201%20F3%20and%20F9%20Report.md) — role escalation and template injection.
+- [F6/F11 overview](findings/member%202%20REPORT_F6_F11.md) — Member 2 findings and current status.
+- [F5/F8 report](findings/member%205%20F8%20and%20F5%20Report.md) — API data exposure and stored XSS.
+- [F10/F12 report](findings/member%206%20F10%20and%20F12%20Report.md) — Member 6 CSRF and rate-limit findings, remediation, and regression tests.
 - [F7 local evidence script](evidence/exploit_f7.py) — run only against the local teaching app or an isolated lab.
 
 ## Suggested reading order
@@ -30,3 +31,11 @@ Use this page to find the project files by purpose.
 2. Open the [finding prioritization](findings/PRIORITIZATION.md) and the detailed findings relevant to your assigned work.
 3. Review the [Dragon](threat-models/dragon/CyberRange_Threat_Model.json) and [Microsoft](threat-models/microsoft/CyberRange_Threat_Model.tm7) models.
 4. Use the regression tests to verify code changes. Keep generated reports in their matching threat-model folder and update the navigation links here if files are added or renamed.
+
+## Run tests
+
+From the project root, use `run_tests.bat` for the current code or
+`run_tests_before.bat` to check the saved pre-edit `app before.py` baseline.
+To check one member's pair, pass its test folder to `run_tests.bat`, for example
+`run_tests.bat tests\member1_f3_f9`. The baseline runner is expected to show failures for
+findings present in the saved pre-edit source.
