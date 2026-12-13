@@ -33,7 +33,7 @@ Review the routes, database schema, session behavior, templates, API responses, 
 - [Project guide](docs/PROJECT_GUIDE.md) — where to find source, reports, findings, evidence, and tests.
 - [Dragon threat model](docs/threat-models/dragon/CyberRange_Threat_Model.json) and [its PDF report](docs/threat-models/dragon/Dragon_Modeling_Report.pdf).
 - [Microsoft threat model](docs/threat-models/microsoft/CyberRange_Threat_Model.tm7), [modeling report](docs/threat-models/microsoft/Microsoft_Modeling_Report.htm), and [threat report](docs/threat-models/microsoft/Microsoft_Report.htm).
-- [Findings and prioritization](docs/findings/PRIORITIZATION.md), including the [Member 2 F6/F11 overview](docs/findings/REPORT_F6_F11.md).
+- [Findings and prioritization](docs/findings/PRIORITIZATION.md), including the [F1/F4 report](docs/findings/F1%20and%20F4%20Report.md), [F3/F9 report](docs/findings/F3%20and%20F9%20Report.md), and [Member 2 F6/F11 overview](docs/findings/REPORT_F6_F11.md).
 - [Regression tests](tests/README.md) and [local F7 evidence script](docs/evidence/exploit_f7.py).
 
 ## Safety

@@ -17,9 +17,11 @@ Use this page to find the project files by purpose.
 ## Findings and supporting evidence
 
 - [Prioritization](findings/PRIORITIZATION.md) — ordered list of findings and severity.
+- [F1/F4 report](findings/F1%20and%20F4%20Report.md) — login SQL injection and team activity authorization.
 - [F2/F7 report](findings/REPORT_F2_F7.md) — Member 3 review details.
+- [F3/F9 report](findings/F3%20and%20F9%20Report.md) — role escalation and template injection.
 - [F6/F11 overview](findings/REPORT_F6_F11.md) — Member 2 findings, current status, and links to technical detail.
-- [Finding reports](findings/) — individual F5, F6, F8, and F11 technical reports.
+- [F5/F8 report](findings/F8%20and%20F5%20Report.md) — API data exposure and stored XSS.
 - [F7 local evidence script](evidence/exploit_f7.py) — run only against the local teaching app or an isolated lab.
 
 ## Suggested reading order

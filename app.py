@@ -5,7 +5,7 @@ from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
 app = Flask(__name__)
-# BEGIN F11 finding documentation by Ahmed Farouk (Member 2): this configuration
+# BEGIN F11 finding documentation by Hossam Samir: this configuration
 # removes the committed fallback key and makes the session-cookie policy explicit.
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(
@@ -14,12 +14,14 @@ app.config.update(
     # Secure by default; for plain-http local demos only: COOKIE_SECURE=0
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") != "0",
 )
-# END F11 key and cookie-policy remediation evidence (Ahmed Farouk).
+# END F11 key and cookie-policy remediation evidence (Hossam Samir).
 app.config["DATABASE"] = os.path.join(app.root_path, "instance", "cyberrange.sqlite")
+# BEGIN F7 upload safeguards documented by Ahmed Sayed.
 app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "instance", "uploads")
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 ALLOWED_EXTENSIONS = {"txt", "pdf", "png", "jpg", "jpeg", "zip", "pcap"}
+# END F7 upload safeguards (Ahmed Sayed).
 
 LAYOUT = """
 <!doctype html><html><head><title>CyberRange CTF</title>
@@ -37,8 +39,11 @@ table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px s
 </body></html>
 """
 
+# BEGIN F8 stored-XSS escaping documented by Abdelrahman Rashad: pass stored
+# values as template variables so Jinja escapes them; do not mark them safe.
 def page(body, **kwargs):
     return render_template_string(LAYOUT, body=render_template_string(body, **kwargs))
+# END F8 template-variable rendering (Abdelrahman Rashad).
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, email TEXT UNIQUE,
@@ -128,10 +133,12 @@ def is_staff():
     row = db().execute("SELECT role FROM users WHERE id=?", (session["user_id"],)).fetchone()
     return bool(row) and row["role"] in ("admin", "author")
 
+# BEGIN F5 unpublished-challenge access check documented by Abdelrahman Rashad.
 def get_visible_challenge(cid):
     c = db().execute("SELECT * FROM challenges WHERE id=?", (cid,)).fetchone()
     if not c or (not c["is_published"] and not is_staff()): abort(404)
     return c
+# END F5 challenge visibility check (Abdelrahman Rashad).
 
 @app.before_request
 def initialize():
@@ -166,10 +173,12 @@ def login():
         identity=request.form.get("identity","").strip()
         password=request.form.get("password","")
         # Search by username or email.
+        # BEGIN F1 SQL injection fix documented by Ahmed Nabil: bind identity as data.
         user = db().execute(
        "SELECT * FROM users WHERE username = ? OR email = ?",
         (identity, identity)
           ).fetchone()
+        # END F1 parameterized login query (Ahmed Nabil).
         if user and check_password_hash(user["password_hash"],password):
             session["user_id"]=user["id"]; session["role"]=user["role"]
             return redirect("/dashboard")
@@ -200,8 +209,10 @@ def dashboard():
 def competition(cid):
     comp=db().execute("SELECT * FROM competitions WHERE id=?",(cid,)).fetchone()
     if not comp: abort(404)
+    # BEGIN F5 published-challenge filtering documented by Abdelrahman Rashad.
     rows=db().execute("SELECT id,title,category,points,description FROM challenges WHERE competition_id=? AND (is_published=1 OR ?)",
                       (cid,is_staff())).fetchall()
+    # END F5 published-challenge filtering (Abdelrahman Rashad).
     return page("""<h1>{{comp.name}}</h1><p>{{comp.description}}</p>
       {% for c in rows %}<div class=card><h3>{{c.title}}</h3><p>{{c.category}} · {{c.points}} points</p><p>{{c.description}}</p><a href=/challenge/{{c.id}}>Open challenge</a></div>{% endfor %}""",
       comp=comp, rows=rows)
@@ -216,7 +227,7 @@ def challenge(challenge_id):
       {% if c.file_name %}<a href="/challenge-file/{{c.file_name}}">Download challenge file</a>{% endif %}
       <form method=post action="/submit/{{c.id}}"><label>Flag</label><input name=flag><button>Submit flag</button></form>""", c=c)
 
-# BEGIN F6 finding documented by Ahmed Farouk (Member 2): the unique database
+# BEGIN F6 finding documented by Hossam Samir: the unique database
 # index and idempotent insert below enforce one solve per team and challenge.
 @app.route("/submit/<int:challenge_id>", methods=["POST"])
 @login_required
@@ -237,7 +248,7 @@ def submit(challenge_id):
     else: flash("Incorrect flag.")
     conn.commit()
     return redirect(f"/challenge/{challenge_id}")
-# END F6 duplicate-solve evidence (Ahmed Farouk).
+# END F6 duplicate-solve evidence (Hossam Samir).
 
 @app.route("/leaderboard/<int:cid>")
 @login_required
@@ -265,6 +276,8 @@ def join_team():
     db().execute("INSERT OR IGNORE INTO members(team_id,user_id) VALUES(?,?)",(team_id,session["user_id"]))
     db().commit(); return redirect(f"/team/{team_id}")
 
+# BEGIN F3 finding documented by Ahmed Farouk (Member 2): this handler trusts
+# the client-supplied role and writes it to the current user's database record.
 @app.route("/profile",methods=["GET","POST"])
 @login_required
 def profile():
@@ -276,23 +289,31 @@ def profile():
     u=db().execute("SELECT * FROM users WHERE id=?",(session["user_id"],)).fetchone()
     return page("""<h1>Profile</h1><form method=post><label>Email</label><input name=email value="{{u.email}}">
       <label>Role preference</label><input name=role value="{{u.role}}"><button>Save</button></form>""",u=u)
+# END F3 vulnerable role-assignment evidence (Ahmed Farouk).
 
+# BEGIN F7 download containment documented by Ahmed Sayed.
 @app.route("/challenge-file/<path:filename>")
 @login_required
 def challenge_file(filename):
     return send_from_directory(app.config["UPLOAD_FOLDER"],filename,as_attachment=True)
+# END F7 download containment (Ahmed Sayed).
 
+# BEGIN F9 finding documented by Ahmed Farouk (Member 2): q is concatenated into
+# template source before page() compiles it, allowing Jinja expression evaluation.
 @app.route("/search")
 @login_required
 def search():
     q = request.args.get("q", "")
+    # BEGIN F2 SQL injection fix documented by Ahmed Sayed: bind q as data.
     rows = db().execute(
         "SELECT id,title,category,points FROM challenges WHERE title LIKE ? OR category LIKE ?",
         (f"%{q}%", f"%{q}%")
     ).fetchall()
+    # END F2 parameterized-query fix (Ahmed Sayed).
 
     return page("<h1>Search</h1><form><input name=q value='" + q + "'><button>Search</button></form><ul>" +
                 "".join(f"<li><a href=/challenge/{r['id']}>{r['title']}</a></li>" for r in rows) + "</ul>")
+# END F9 vulnerable template-source evidence (Ahmed Farouk).
 @app.route("/manage")
 @role_required("admin","author")
 def manage():
@@ -300,6 +321,7 @@ def manage():
     return page("""<h1>Challenge Management</h1><a href=/manage/new>New challenge</a><ul>
       {% for r in rows %}<li>{{r.title}} · {{r.points}} points</li>{% endfor %}</ul>""", rows=rows)
 
+# BEGIN F7 upload validation documented by Ahmed Sayed.
 @app.route("/manage/new",methods=["GET","POST"])
 @role_required("admin","author")
 def new_challenge():
@@ -322,6 +344,7 @@ def new_challenge():
       <label>Description</label><textarea name=description></textarea><label>Points</label><input name=points type=number>
       <label>Flag</label><input name=flag><label>Hint</label><textarea name=hint></textarea>
       <label>Challenge file</label><input name=file type=file><button>Create</button></form>""")
+# END F7 upload validation (Ahmed Sayed).
 
 @app.route("/manage/announcement",methods=["POST"])
 @role_required("admin","author")
@@ -336,13 +359,16 @@ def api_me():
     u=db().execute("SELECT id,username,email,role FROM users WHERE id=?",(session["user_id"],)).fetchone()
     return jsonify(dict(u))
 
+# BEGIN F5 API response allowlist documented by Abdelrahman Rashad.
 @app.route("/api/challenge/<int:cid>")
 @login_required
 def api_challenge(cid):
     c=get_visible_challenge(cid)
     public=("id","competition_id","title","category","description","points","file_name")
     return jsonify({k: c[k] for k in public})
+# END F5 API response allowlist (Abdelrahman Rashad).
 
+# BEGIN F4 team activity authorization documented by Ahmed Nabil.
 @app.route("/api/team/<int:tid>/activity")
 @login_required
 def api_team_activity(tid):
@@ -360,10 +386,11 @@ def api_team_activity(tid):
       (tid,)).fetchall()
 
     return jsonify([dict(r) for r in rows])
+# END F4 team membership authorization (Ahmed Nabil).
 
 if __name__=="__main__":
     with app.app_context(): setup()
-    # BEGIN F11 debug remediation documented by Ahmed Farouk (Member 2): debug is off
+    # BEGIN F11 debug remediation documented by Hossam Samir: debug is off
     # by default; opt in only for local work with FLASK_DEBUG=1.
     app.run(host="127.0.0.1",port=5000)
-    # END F11 debug remediation evidence (Ahmed Farouk).
+    # END F11 debug remediation evidence (Hossam Samir).

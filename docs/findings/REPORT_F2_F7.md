@@ -13,7 +13,7 @@
 - **Remediation:** parameterized query (`LIKE ?`).
 - **After fix:** both payloads return no results.
 - **Regression test:** `tests/test_f2_search.py`
-- **Related open issue:** `q` is still concatenated into the page template (`{{7*7}}` renders as `49`). This is template injection (F9 class) and needs a separate fix.
+- **Related open issue:** `q` is still concatenated into the page template (`{{7*7}}` renders as `49`). See the [F9 finding](F3%20and%20F9%20Report.md); it needs a separate fix.
 
 ## F7: Path traversal and unrestricted file upload
 - **Routes:** `GET /challenge-file/<path:filename>`, `POST /manage/new`
