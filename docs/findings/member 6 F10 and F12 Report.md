@@ -5,7 +5,7 @@
 | Owner | Ahmed Farouk (Member 6) |
 | Source | `app.py`; saved pre-edit baseline: `app before.py` |
 | Regression tests | `tests/member6_f10_f12/test_f10_f12.py` |
-| Status | Protections and regression tests are present in the working copy; test execution is pending because no runnable Python interpreter is available in this environment. |
+| Status | Protections and regression tests are present in current `main`; the full suite and project-wide demo passed on 2026-12-13. |
 
 ## F10 — Missing CSRF protection
 
@@ -48,7 +48,7 @@ The test-only compatibility bypass is controlled by `TESTING` and `CSRF_PROTECT_
 - **After evidence:** `tests/member6_f10_f12/test_f10_f12.py::test_f10_join_team_post_without_csrf_token_is_rejected` checks the rejection status and confirms there is no membership row after the request.
 - **Run the fixed test:** `run_tests.bat tests\member6_f10_f12`.
 - **Run against the baseline:** `run_tests_before.bat tests\member6_f10_f12`; the F10 assertion is expected to fail against the unprotected source.
-- **Execution note:** Both commands were attempted here but stopped before pytest with `The system cannot execute the specified program.` The `python` command resolves to a non-runnable WindowsApps alias, and `py` is not installed. Therefore no pass/fail test result is claimed.
+- **Execution result:** `python -m pytest -q` passed the full repository suite: 45 passed in 42.62 seconds. The project-wide demonstration also passed its F10 check; see [Demo.md](../../Demo.md) and [Report.md](../../Report.md).
 
 ## F12 — Missing rate limiting on sensitive actions
 
@@ -89,7 +89,7 @@ Without throttling, attackers can make large numbers of online password guesses,
 - **After evidence:** `tests/member6_f10_f12/test_f10_f12.py::test_f12_repeated_failed_logins_are_throttled` submits ten bad logins and asserts that at least one response is HTTP 429.
 - **Run the fixed test:** `run_tests.bat tests\member6_f10_f12`.
 - **Run against the baseline:** `run_tests_before.bat tests\member6_f10_f12`; the F12 assertion is expected to fail against the unthrottled source.
-- **Execution note:** The runner could not start pytest here because there is no runnable Python interpreter; see the F10 evidence note above.
+- **Execution result:** The full repository suite passed with 45 tests, including the F12 regression check. The project-wide demonstration verified login, registration, flag-submission, and invite throttling; see [Demo.md](../../Demo.md) and [Report.md](../../Report.md).
 
 ### Limitation
 
