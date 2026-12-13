@@ -1,0 +1,19 @@
+{
+  "schema_version": "1.0",
+  "generated_at": "2026-12-13T00:00:00+00:00",
+  "status": "not_run",
+  "reason": "This project workspace contains no Git checkout or CyberRange application source, so there is no PR base/head diff to analyze.",
+  "base": null,
+  "head": null,
+  "changed_files": [],
+  "scanners": [
+    {"scanner": "bandit", "status": "not_run", "detail": "No PR checkout available in this workspace."},
+    {"scanner": "semgrep", "status": "not_run", "detail": "No PR checkout available in this workspace."}
+  ],
+  "findings": [],
+  "human_approval_required": true,
+  "limitations": [
+    "This is a workspace status report, not a security assessment of the CyberRange application.",
+    "Run the GitHub Actions workflow on a pull request to generate scan results."
+  ]
+}
