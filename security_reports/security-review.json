@@ -2,18 +2,36 @@
   "schema_version": "1.0",
   "generated_at": "2026-12-13T00:00:00+00:00",
   "status": "not_run",
-  "reason": "This project workspace contains no Git checkout or CyberRange application source, so there is no PR base/head diff to analyze.",
+  "reason": "This tracked file is a status placeholder, not a PR scan result. Download the report artifact from the pull-request workflow for actual scan output.",
+  "manual_findings_report": "findings-report.md",
   "base": null,
   "head": null,
   "changed_files": [],
   "scanners": [
-    {"scanner": "bandit", "status": "not_run", "detail": "No PR checkout available in this workspace."},
-    {"scanner": "semgrep", "status": "not_run", "detail": "No PR checkout available in this workspace."}
+    {"scanner": "bandit", "status": "not_run", "detail": "No PR workflow scan result is available in this workspace."},
+    {"scanner": "semgrep", "status": "not_run", "detail": "No PR workflow scan result is available in this workspace."}
+  ],
+  "finding_required_fields": [
+    "finding_id",
+    "title",
+    "file",
+    "line_start",
+    "line_end",
+    "severity",
+    "confidence",
+    "security_category",
+    "stride",
+    "evidence",
+    "explanation",
+    "impact",
+    "remediation",
+    "human_review_status"
   ],
   "findings": [],
   "human_approval_required": true,
   "limitations": [
     "This is a workspace status report, not a security assessment of the CyberRange application.",
+    "Generated security categories and STRIDE labels are heuristic triage and require human confirmation.",
     "Run the GitHub Actions workflow on a pull request to generate scan results."
   ]
 }
