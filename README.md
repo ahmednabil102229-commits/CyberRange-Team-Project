@@ -43,3 +43,43 @@ Review the routes, database schema, session behavior, templates, API responses, 
 ## Safety
 Use only localhost or an isolated teaching VM. Do not test against systems you do not own.
 Never commit real credentials, tokens, or personal data.
+# CyberRange Security Review Agent
+
+An explainable, human-in-the-loop static security review for pull requests. It runs Bandit and Semgrep, filters reported locations to changed PR lines, groups co-located results, adds code context and tentative STRIDE mapping, and writes Markdown and JSON reports. It never modifies application source, commits, or merges.
+
+## Setup
+
+Use Python 3.10+ and install the scanners:
+
+```sh
+python -m pip install -r security_agent/requirements.txt
+```
+
+Semgrep may require network access for its `auto` ruleset. Use a pinned local ruleset/configuration if your environment cannot access the registry.
+
+## Run on a pull request
+
+```sh
+python -m security_agent.review --base <base-sha> --head <head-sha>
+```
+
+The workflow at `.github/workflows/security-review.yml` runs for PR updates and uploads `security_reports/security-review.md` and `.json` as an artifact. GitHub Actions needs read-only repository access; no token or write permission is used. Reviewers inspect the report and make all accept, reject, and remediation decisions.
+
+## Findings and false positives
+
+The shared finding format records stable finding ID, location, severity, confidence, source/rules, nearby context, evidence, impact, remediation, a tentative STRIDE category with rationale, and `needs_review` status. Results from both scanners at the same changed line are correlated while retaining their source rules. STRIDE categories and impact explanations are heuristic guidance, not proof of exploitability.
+
+False-positive decisions are recognized only when a reviewer adds an entry to `security_agent/false_positives.json` with exact `rule_id`, `file`, and `line_start`, plus `reason` and a non-empty `approved_by`. Keep the scope narrow and review entries when the code moves or changes. Do not store broad rule-wide suppressions. The committed file starts empty; the agent does not approve findings itself.
+
+## Coverage and limitations
+
+- Bandit and Semgrep analyze the checked-out tree; only findings whose reported file and line intersect added/modified PR lines are retained. Deleted lines cannot be scanned.
+- This line filter can miss issues whose vulnerable source is unchanged but whose behavior is affected by a changed caller. Reviewers should inspect relevant surrounding flows.
+- Dependency auditing is not enabled because package audit results often lack reliable changed-line locations. Add a dedicated lockfile-aware audit with changed dependency correlation if dependency review is required.
+- Missing executables, timeouts, and invalid scanner output are reported in scanner status. The workflow preserves the reports as an artifact when the run reaches the upload step.
+- Static analysis can produce false positives and miss vulnerabilities. Human validation and approval are required; no PR comments or source-code changes are made.
+
+## Report artifacts
+
+Reports are generated in `security_reports/`. JSON is intended for follow-on integrations; Markdown is for reviewer triage. A successful empty result means no scanner finding mapped to changed lines, not that the PR is secure.
+
