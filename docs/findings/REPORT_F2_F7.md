@@ -17,7 +17,7 @@
 
 ## F7: Path traversal and unrestricted file upload
 - **Routes:** `GET /challenge-file/<path:filename>`, `POST /manage/new`
-- **Reproduction:** run `python app.py`, then `python exploit_f7.py`.
+- **Reproduction:** run `python app.py`, then `python docs/evidence/exploit_f7.py`.
   1. As a logged-in user, `GET /challenge-file/%2e%2e/cyberrange.sqlite`
   2. As an author, upload a file named `../F7_PROOF.txt`
   3. As an author, upload `shell.py`

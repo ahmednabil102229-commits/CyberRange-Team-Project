@@ -30,7 +30,7 @@ Each correct submission previously inserted a new row into `solves`, with no exi
 - **Category:** Tampering / score integrity
 - **Affected assets:** Solve records, team scores, leaderboard results
 
-The detailed before/after evidence and regression notes are in [the F6 finding](docs/findings/F6_race_condition.md).
+The detailed before/after evidence and regression notes are in [the F6 finding](F6_race_condition.md).
 
 ## F11 — Hardcoded `SECRET_KEY`, debug mode, and session-cookie policy
 
@@ -49,7 +49,7 @@ The application previously used a predictable source-code fallback when `SECRET_
 - **Category:** Information disclosure / elevation of privilege
 - **Affected assets:** Flask sessions, user accounts and roles, application server
 
-The detailed evidence, deployment caveats, and regression notes are in [the F11 finding](docs/findings/F11_insecure_config.md).
+The detailed evidence, deployment caveats, and regression notes are in [the F11 finding](F11_insecure_config.md).
 
 ## Review notes
 
