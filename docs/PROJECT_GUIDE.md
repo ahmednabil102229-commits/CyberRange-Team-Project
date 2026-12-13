@@ -11,6 +11,8 @@ Use this page to find the project files by purpose.
 
 ## Threat models and reports
 
+- [Project-wide security review](../Report.md) — consolidated F1–F12 findings and verification.
+- [Project-wide demo plan](../Demo.md) and [demo script](../demo/demo_project.py) — 30-minute walkthrough and local checks.
 - [Dragon Threat Dragon JSON](threat-models/dragon/CyberRange_Threat_Model.json) and [PDF report](threat-models/dragon/Dragon_Modeling_Report.pdf).
 - [Microsoft `.tm7` model](threat-models/microsoft/CyberRange_Threat_Model.tm7), [manual threat review](threat-models/microsoft/Microsoft_Threat_Review.md), and [generated report](threat-models/microsoft/Microsoft%20report.htm).
 
