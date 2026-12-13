@@ -65,15 +65,29 @@ python -m security_agent.review --base <base-sha> --head <head-sha>
 
 The workflow at `.github/workflows/security-review.yml` runs for PR updates and uploads `security_reports/security-review.md` and `.json` as an artifact. GitHub Actions needs read-only repository access; no token or write permission is used. Reviewers inspect the report and make all accept, reject, and remediation decisions.
 
+For a local comparison, fetch the base branch and run the agent from the repository root. On PowerShell:
+
+```powershell
+python -m pip install -r security_agent/requirements.txt
+$base = git merge-base origin/main HEAD
+python -m security_agent.review --base $base --head HEAD
+```
+
+Run the agent's focused unit tests with:
+
+```sh
+python -m unittest discover -s security_agent -p 'test_*.py'
+```
+
 ## Findings and false positives
 
-The shared finding format records stable finding ID, location, severity, confidence, source/rules, nearby context, evidence, impact, remediation, a tentative STRIDE category with rationale, and `needs_review` status. Results from both scanners at the same changed line are correlated while retaining their source rules. STRIDE categories and impact explanations are heuristic guidance, not proof of exploitability.
+The shared finding format records stable finding ID, location, severity, confidence, source/rules, nearby context, evidence, impact, remediation, a tentative STRIDE category with rationale, a context triage assessment, and `needs_review` status. Results from both scanners at the same changed line are correlated while retaining each scanner's original alert details. Context triage distinguishes likely false positives, possible actionable candidates, and findings needing more context; it is a review aid, not a final disposition. Every finding still requires a human decision.
 
 False-positive decisions are recognized only when a reviewer adds an entry to `security_agent/false_positives.json` with exact `rule_id`, `file`, and `line_start`, plus `reason` and a non-empty `approved_by`. Keep the scope narrow and review entries when the code moves or changes. Do not store broad rule-wide suppressions. The committed file starts empty; the agent does not approve findings itself.
 
 ## Coverage and limitations
 
-- Bandit and Semgrep analyze the checked-out tree; only findings whose reported file and line intersect added/modified PR lines are retained. Deleted lines cannot be scanned.
+- Bandit scans changed Python files and Semgrep scans changed files; only findings whose reported locations intersect added/modified PR lines are retained. Deleted lines cannot be scanned. The JSON report records each scanner's file targets.
 - This line filter can miss issues whose vulnerable source is unchanged but whose behavior is affected by a changed caller. Reviewers should inspect relevant surrounding flows.
 - Dependency auditing is not enabled because package audit results often lack reliable changed-line locations. Add a dedicated lockfile-aware audit with changed dependency correlation if dependency review is required.
 - Missing executables, timeouts, and invalid scanner output are reported in scanner status. The workflow preserves the reports as an artifact when the run reaches the upload step.
@@ -81,5 +95,5 @@ False-positive decisions are recognized only when a reviewer adds an entry to `s
 
 ## Report artifacts
 
-Reports are generated in `security_reports/`. JSON is intended for follow-on integrations; Markdown is for reviewer triage. A successful empty result means no scanner finding mapped to changed lines, not that the PR is secure.
+Reports are generated in `security_reports/` during the workflow and uploaded as the `cyberrange-security-review` artifact on the Actions run. Open the run for the PR to download the actual Markdown and JSON results. The checked-in files in that folder are status placeholders, not a report for a specific PR. JSON is intended for follow-on integrations; Markdown is for reviewer triage. A successful empty result means no scanner finding mapped to changed lines, not that the PR is secure.
 

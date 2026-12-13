@@ -2,7 +2,7 @@
   "schema_version": "1.0",
   "generated_at": "2026-12-13T00:00:00+00:00",
   "status": "not_run",
-  "reason": "This project workspace contains no Git checkout or CyberRange application source, so there is no PR base/head diff to analyze.",
+  "reason": "This tracked file is a status placeholder, not a PR scan result. Download the report artifact from the pull-request workflow for actual scan output.",
   "base": null,
   "head": null,
   "changed_files": [],
