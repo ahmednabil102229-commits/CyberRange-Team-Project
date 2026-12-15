@@ -8,16 +8,12 @@ from flask import Flask, Response, g, request, session, redirect, url_for, flash
 from werkzeug.security import generate_password_hash, check_password_hash
 from werkzeug.utils import secure_filename
 
-# BEGIN F10/F12 protection dependencies by Ahmed Farouk (Member 6).
-# These built-in Python modules support the inline CSRF and rate-limit checks below.
-# END F10/F12 protection dependencies (Ahmed Farouk, Member 6).
 
-# BEGIN F10/F12 protections by Ahmed Farouk (Member 6).
 DEFAULT_RATE_LIMITS = {
-    "login": (5, 60),       # 5 attempts per minute per IP
-    "register": (5, 3600),  # 5 registrations per hour per IP
-    "submit": (20, 60),     # 20 flag submissions per minute per IP
-    "join_team": (10, 60),  # 10 invite-code attempts per minute per IP
+    "login": (5, 60),
+    "register": (5, 3600),
+    "submit": (20, 60),
+    "join_team": (10, 60),
 }
 
 
@@ -34,7 +30,6 @@ def _reject_invalid_csrf_request():
     if request.method in {"GET", "HEAD", "OPTIONS", "TRACE"}:
         return None
 
-    # Keep ordinary unit tests compatible; the F10 regression test opts in.
     if current_app.testing and not current_app.config.get("CSRF_PROTECT_TESTING", False):
         return None
 
@@ -69,7 +64,6 @@ def configure_rate_limiting(app, _db=None):
 
         limit, window_seconds = rule
         now = monotonic()
-        # Include the configured database path so isolated test apps don't share buckets.
         key = (str(current_app.config.get("DATABASE", "")), request.endpoint,
                request.remote_addr or "unknown")
         with lock:
@@ -87,26 +81,19 @@ def configure_rate_limiting(app, _db=None):
             bucket.append(now)
 
         return None
-# END F10/F12 protections (Ahmed Farouk, Member 6).
 
 app = Flask(__name__)
-# BEGIN F11 finding documentation by Hossam Samir: this configuration
-# removes the committed fallback key and makes the session-cookie policy explicit.
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY") or secrets.token_hex(32)
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
-    # Secure by default; for plain-http local demos only: COOKIE_SECURE=0
     SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "1") != "0",
 )
-# END F11 key and cookie-policy remediation evidence (Hossam Samir).
 app.config["DATABASE"] = os.path.join(app.root_path, "instance", "cyberrange.sqlite")
-# BEGIN F7 upload safeguards documented by Ahmed Sayed.
 app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "instance", "uploads")
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 app.config["MAX_CONTENT_LENGTH"] = 5 * 1024 * 1024
 ALLOWED_EXTENSIONS = {"txt", "pdf", "png", "jpg", "jpeg", "zip", "pcap"}
-# END F7 upload safeguards (Ahmed Sayed).
 
 LAYOUT = """
 <!doctype html><html><head><title>CyberRange CTF</title>
@@ -120,20 +107,15 @@ table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px s
 </style></head><body>
 <nav><a href="/dashboard">CyberRange</a><a href="/profile">Profile</a>
 <form method="post" action="/logout" style="display:inline;margin:0">
-  <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
   <input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button type="submit">Logout</button>
-  <!-- END F10 token field (Ahmed Farouk, Member 6). -->
 </form></nav>
 {% for m in get_flashed_messages() %}<div class="flash">{{m}}</div>{% endfor %}
 {{ body|safe }}
 </body></html>
 """
 
-# BEGIN F8 stored-XSS escaping documented by Abdelrahman Rashad: pass stored
-# values as template variables so Jinja escapes them; do not mark them safe.
 def page(body, **kwargs):
     return render_template_string(LAYOUT, body=render_template_string(body, **kwargs))
-# END F8 template-variable rendering (Abdelrahman Rashad).
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, email TEXT UNIQUE,
@@ -167,8 +149,6 @@ def close_db(exc):
 def setup():
     conn = db()
     conn.executescript(SCHEMA)
-    # F6: a team may solve a challenge only once. The database enforces it, so parallel requests
-    # cannot slip past an application-level check. Old duplicate rows are removed before the index is built.
     if not conn.execute("SELECT 1 FROM sqlite_master WHERE type='index' AND name='idx_solves_team_challenge'").fetchone():
         conn.execute("DELETE FROM solves WHERE id NOT IN (SELECT MIN(id) FROM solves GROUP BY team_id, challenge_id)")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_solves_team_challenge ON solves(team_id, challenge_id)")
@@ -223,21 +203,17 @@ def is_staff():
     row = db().execute("SELECT role FROM users WHERE id=?", (session["user_id"],)).fetchone()
     return bool(row) and row["role"] in ("admin", "author")
 
-# BEGIN F5 unpublished-challenge access check documented by Abdelrahman Rashad.
 def get_visible_challenge(cid):
     c = db().execute("SELECT * FROM challenges WHERE id=?", (cid,)).fetchone()
     if not c or (not c["is_published"] and not is_staff()): abort(404)
     return c
-# END F5 challenge visibility check (Abdelrahman Rashad).
 
 @app.before_request
 def initialize():
     setup()
 
-# BEGIN F10/F12 request protections by Ahmed Farouk (Member 6).
 configure_csrf_protection(app)
 configure_rate_limiting(app, db)
-# END F10/F12 request protections (Ahmed Farouk, Member 6).
 
 @app.route("/")
 def index(): return redirect("/dashboard" if session.get("user_id") else "/login")
@@ -254,17 +230,13 @@ def register():
             cur=db().execute("INSERT INTO users(username,email,password_hash) VALUES(?,?,?)",
                 (username,email,generate_password_hash(password)))
             db().commit()
-            # BEGIN F10 session-token rotation by Ahmed Farouk (Member 6).
             session.pop("_csrf_token", None)
-            # END F10 session-token rotation (Ahmed Farouk, Member 6).
             session["user_id"]=cur.lastrowid
             return redirect("/dashboard")
         except Exception:
             flash("Registration failed."); return redirect("/register")
     return page("""<h1>Create player account</h1><form method=post>
-      <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
       <input type=hidden name=csrf_token value="{{ csrf_token() }}">
-      <!-- END F10 token field (Ahmed Farouk, Member 6). -->
       Username<input name=username><Email><input name=email><label>Password</label><input name=password type=password>
       <button>Create account</button></form>""")
 
@@ -274,34 +246,26 @@ def login():
         identity=request.form.get("identity","").strip()
         password=request.form.get("password","")
         # Search by username or email.
-        # BEGIN F1 SQL injection fix documented by Ahmed Nabil: bind identity as data.
         user = db().execute(
        "SELECT * FROM users WHERE username = ? OR email = ?",
         (identity, identity)
           ).fetchone()
-        # END F1 parameterized login query (Ahmed Nabil).
         if user and check_password_hash(user["password_hash"],password):
-            # BEGIN F10 session-token rotation by Ahmed Farouk (Member 6).
             session.pop("_csrf_token", None)
-            # END F10 session-token rotation (Ahmed Farouk, Member 6).
             session["user_id"]=user["id"]; session["role"]=user["role"]
             return redirect("/dashboard")
         flash("Invalid credentials.")
     return page("""<h1>Sign in to CyberRange</h1><form method=post>
-      <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
       <input type=hidden name=csrf_token value="{{ csrf_token() }}">
-      <!-- END F10 token field (Ahmed Farouk, Member 6). -->
       <label>Username or email</label><input name=identity>
       <label>Password</label><input name=password type=password><button>Sign in</button></form>
       <p>Demo: admin / AdminPass!2026 · maya / MayaPass!2026 · omar / OmarPass!2026 · sara / SaraPass!2026</p>
       <a href=/register>Register</a>""")
 
-# BEGIN F10 logout CSRF remediation by Ahmed Farouk (Member 6).
 @app.route("/logout", methods=["POST"])
 def logout():
     session.clear()
     return redirect("/login")
-# END F10 logout CSRF remediation (Ahmed Farouk, Member 6).
 
 @app.route("/dashboard")
 @login_required
@@ -318,10 +282,8 @@ def dashboard():
 def competition(cid):
     comp=db().execute("SELECT * FROM competitions WHERE id=?",(cid,)).fetchone()
     if not comp: abort(404)
-    # BEGIN F5 published-challenge filtering documented by Abdelrahman Rashad.
     rows=db().execute("SELECT id,title,category,points,description FROM challenges WHERE competition_id=? AND (is_published=1 OR ?)",
                       (cid,is_staff())).fetchall()
-    # END F5 published-challenge filtering (Abdelrahman Rashad).
     return page("""<h1>{{comp.name}}</h1><p>{{comp.description}}</p>
       {% for c in rows %}<div class=card><h3>{{c.title}}</h3><p>{{c.category}} · {{c.points}} points</p><p>{{c.description}}</p><a href=/challenge/{{c.id}}>Open challenge</a></div>{% endfor %}""",
       comp=comp, rows=rows)
@@ -335,13 +297,9 @@ def challenge(challenge_id):
       <details><summary>Hint</summary><p>{{c.hint}}</p></details>
       {% if c.file_name %}<a href="/challenge-file/{{c.file_name}}">Download challenge file</a>{% endif %}
       <form method=post action="/submit/{{c.id}}">
-      <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
       <input type=hidden name=csrf_token value="{{ csrf_token() }}">
-      <!-- END F10 token field (Ahmed Farouk, Member 6). -->
       <label>Flag</label><input name=flag><button>Submit flag</button></form>""", c=c)
 
-# BEGIN F6 finding documented by Hossam Samir: the unique database
-# index and idempotent insert below enforce one solve per team and challenge.
 @app.route("/submit/<int:challenge_id>", methods=["POST"])
 @login_required
 def submit(challenge_id):
@@ -354,14 +312,12 @@ def submit(challenge_id):
     conn.execute("INSERT INTO submissions(user_id,team_id,challenge_id,submitted_flag,is_correct) VALUES(?,?,?,?,?)",
                  (session["user_id"],team["id"],challenge_id,flag[:250],int(correct)))
     if correct:
-        # F6: INSERT OR IGNORE + unique index = at most one solve per team and challenge, even under parallel requests
         cur=conn.execute("INSERT OR IGNORE INTO solves(team_id,challenge_id,points_awarded) VALUES(?,?,?)",
                          (team["id"],challenge_id,c["points"]))
         flash("Correct flag! Points added." if cur.rowcount==1 else "Correct flag, but your team already solved this challenge.")
     else: flash("Incorrect flag.")
     conn.commit()
     return redirect(f"/challenge/{challenge_id}")
-# END F6 duplicate-solve evidence (Hossam Samir).
 
 @app.route("/leaderboard/<int:cid>")
 @login_required
@@ -389,8 +345,6 @@ def join_team():
     db().execute("INSERT OR IGNORE INTO members(team_id,user_id) VALUES(?,?)",(team_id,session["user_id"]))
     db().commit(); return redirect(f"/team/{team_id}")
 
-# BEGIN F3 remediation documented by Ahmed Farouk (Member 2): self-service
-# profile updates accept email only and never trust a client-supplied role.
 @app.route("/profile",methods=["GET","POST"])
 @login_required
 def profile():
@@ -400,37 +354,27 @@ def profile():
         db().commit(); flash("Profile updated."); return redirect("/profile")
     u=db().execute("SELECT * FROM users WHERE id=?",(session["user_id"],)).fetchone()
     return page("""<h1>Profile</h1><form method=post>
-      <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
       <input type=hidden name=csrf_token value="{{ csrf_token() }}">
-      <!-- END F10 token field (Ahmed Farouk, Member 6). -->
       <label>Email</label><input name=email value="{{u.email}}">
       <p>Role: {{u.role}}</p><button>Save</button></form>""",u=u)
-# END F3 self-service role-protection remediation (Ahmed Farouk).
 
-# BEGIN F7 download containment documented by Ahmed Sayed.
 @app.route("/challenge-file/<path:filename>")
 @login_required
 def challenge_file(filename):
     return send_from_directory(app.config["UPLOAD_FOLDER"],filename,as_attachment=True)
-# END F7 download containment (Ahmed Sayed).
 
-# BEGIN F9 remediation documented by Ahmed Farouk (Member 2): keep q as template
-# data and render results through a constant, autoescaped template.
 @app.route("/search")
 @login_required
 def search():
     q = request.args.get("q", "")
-    # BEGIN F2 SQL injection fix documented by Ahmed Sayed: bind q as data.
     rows = db().execute(
         "SELECT id,title,category,points FROM challenges WHERE title LIKE ? OR category LIKE ?",
         (f"%{q}%", f"%{q}%")
     ).fetchall()
-    # END F2 parameterized-query fix (Ahmed Sayed).
 
     return page("""<h1>Search</h1><form><input name=q value="{{q}}"><button>Search</button></form><ul>
       {% for r in rows %}<li><a href=/challenge/{{r.id}}>{{r.title}}</a></li>{% endfor %}</ul>""",
                 q=q, rows=rows)
-# END F9 safe search-template remediation (Ahmed Farouk).
 @app.route("/manage")
 @role_required("admin","author")
 def manage():
@@ -438,7 +382,6 @@ def manage():
     return page("""<h1>Challenge Management</h1><a href=/manage/new>New challenge</a><ul>
       {% for r in rows %}<li>{{r.title}} · {{r.points}} points</li>{% endfor %}</ul>""", rows=rows)
 
-# BEGIN F7 upload validation documented by Ahmed Sayed.
 @app.route("/manage/new",methods=["GET","POST"])
 @role_required("admin","author")
 def new_challenge():
@@ -457,14 +400,11 @@ def new_challenge():
            request.form.get("hint"),filename))
         db().commit(); return redirect("/manage")
     return page("""<h1>New challenge</h1><form method=post enctype=multipart/form-data>
-      <!-- BEGIN F10 token field by Ahmed Farouk (Member 6). -->
       <input type=hidden name=csrf_token value="{{ csrf_token() }}">
-      <!-- END F10 token field (Ahmed Farouk, Member 6). -->
       <label>Title</label><input name=title><label>Category</label><input name=category>
       <label>Description</label><textarea name=description></textarea><label>Points</label><input name=points type=number>
       <label>Flag</label><input name=flag><label>Hint</label><textarea name=hint></textarea>
       <label>Challenge file</label><input name=file type=file><button>Create</button></form>""")
-# END F7 upload validation (Ahmed Sayed).
 
 @app.route("/manage/announcement",methods=["POST"])
 @role_required("admin","author")
@@ -479,16 +419,13 @@ def api_me():
     u=db().execute("SELECT id,username,email,role FROM users WHERE id=?",(session["user_id"],)).fetchone()
     return jsonify(dict(u))
 
-# BEGIN F5 API response allowlist documented by Abdelrahman Rashad.
 @app.route("/api/challenge/<int:cid>")
 @login_required
 def api_challenge(cid):
     c=get_visible_challenge(cid)
     public=("id","competition_id","title","category","description","points","file_name")
     return jsonify({k: c[k] for k in public})
-# END F5 API response allowlist (Abdelrahman Rashad).
 
-# BEGIN F4 team activity authorization documented by Ahmed Nabil.
 @app.route("/api/team/<int:tid>/activity")
 @login_required
 def api_team_activity(tid):
@@ -506,11 +443,7 @@ def api_team_activity(tid):
       (tid,)).fetchall()
 
     return jsonify([dict(r) for r in rows])
-# END F4 team membership authorization (Ahmed Nabil).
 
 if __name__=="__main__":
     with app.app_context(): setup()
-    # BEGIN F11 debug remediation documented by Hossam Samir: debug is off
-    # by default; opt in only for local work with FLASK_DEBUG=1.
     app.run(host="127.0.0.1",port=5000)
-    # END F11 debug remediation evidence (Hossam Samir).
