@@ -3,11 +3,17 @@ from functools import wraps
 from flask import Flask, g, request, session, redirect, url_for, flash, jsonify, abort, send_file, render_template_string, current_app
 from werkzeug.security import generate_password_hash, check_password_hash
 
+# BEGIN F11 before-fix configuration (Hossam Samir): predictable fallback key,
+# implicit cookie flags, and the debug setting are not hardened in this version.
 app = Flask(__name__)
 app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "cyberrange-dev-secret-change-me")
 app.config["DATABASE"] = os.path.join(app.root_path, "instance", "cyberrange.sqlite")
+# END F11 before-fix configuration (Hossam Samir).
+# BEGIN F7 before-fix upload configuration (Ahmed Sayed): files use a shared
+# upload directory without an extension allowlist or upload size limit.
 app.config["UPLOAD_FOLDER"] = os.path.join(app.root_path, "instance", "uploads")
 os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+# END F7 before-fix upload configuration (Ahmed Sayed).
 
 LAYOUT = """
 <!doctype html><html><head><title>CyberRange CTF</title>
@@ -25,8 +31,11 @@ table{width:100%;border-collapse:collapse}td,th{padding:10px;border-bottom:1px s
 </body></html>
 """
 
+# BEGIN F8 before-fix rendering (Abdelrahman Rashad): dynamic body HTML is
+# rendered as trusted template output, so stored values can reach the browser.
 def page(body, **kwargs):
     return render_template_string(LAYOUT, body=render_template_string(body, **kwargs))
+# END F8 before-fix rendering (Abdelrahman Rashad).
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY, username TEXT UNIQUE, email TEXT UNIQUE,
@@ -57,6 +66,8 @@ def close_db(exc):
     conn = g.pop("db", None)
     if conn: conn.close()
 
+# BEGIN F6 before-fix database setup (Hossam Samir): no unique index prevents
+# duplicate team/challenge solve rows in this version.
 def setup():
     conn = db()
     conn.executescript(SCHEMA)
@@ -86,6 +97,7 @@ def setup():
                          (title,cat,desc,pts,generate_password_hash(flag),hint,pub))
         conn.execute("INSERT INTO announcements VALUES(1,1,'Welcome to Winter CTF','Welcome! Read the rules before submitting flags.')")
         conn.commit()
+# END F6 before-fix database setup (Hossam Samir).
 
 def login_required(fn):
     @wraps(fn)
@@ -106,13 +118,18 @@ def role_required(*roles):
         return wrapper
     return deco
 
+# BEGIN F10/F12 before-fix request setup (Ahmed Farouk, Member 6): this hook
+# initializes the database only; it does not check CSRF tokens or rate limits.
 @app.before_request
 def initialize():
     setup()
+# END F10/F12 before-fix request setup (Ahmed Farouk, Member 6).
 
 @app.route("/")
 def index(): return redirect("/dashboard" if session.get("user_id") else "/login")
 
+# BEGIN F10/F12 before-fix registration (Ahmed Farouk, Member 6): no CSRF token
+# or rate limit is applied to registration requests in this version.
 @app.route("/register", methods=["GET","POST"])
 def register():
     if request.method == "POST":
@@ -132,15 +149,21 @@ def register():
     return page("""<h1>Create player account</h1><form method=post>
       Username<input name=username><Email><input name=email><label>Password</label><input name=password type=password>
       <button>Create account</button></form>""")
+# END F10/F12 before-fix registration (Ahmed Farouk, Member 6).
 
+# BEGIN F10/F12 before-fix login (Ahmed Farouk, Member 6): login has no CSRF
+# token or request throttling in this version.
 @app.route("/login", methods=["GET","POST"])
 def login():
     if request.method=="POST":
         identity=request.form.get("identity","").strip()
         password=request.form.get("password","")
         # Search by username or email.
+        # BEGIN F1 before-fix SQL injection (Ahmed Nabil): identity is inserted
+        # directly into SQL syntax instead of being passed as a bound value.
         sql = "SELECT * FROM users WHERE username = '%s' OR email = '%s'" % (identity, identity)
         user=db().execute(sql).fetchone()
+        # END F1 before-fix SQL injection (Ahmed Nabil).
         if user and check_password_hash(user["password_hash"],password):
             session["user_id"]=user["id"]; session["role"]=user["role"]
             return redirect("/dashboard")
@@ -150,11 +173,15 @@ def login():
       <label>Password</label><input name=password type=password><button>Sign in</button></form>
       <p>Demo: admin / AdminPass!2026 · maya / MayaPass!2026 · omar / OmarPass!2026 · sara / SaraPass!2026</p>
       <a href=/register>Register</a>""")
+# END F10/F12 before-fix login (Ahmed Farouk, Member 6).
 
+# BEGIN F10 before-fix logout (Ahmed Farouk, Member 6): state is changed by GET
+# and the request is not checked for a session-bound CSRF token.
 @app.route("/logout")
 def logout():
     session.pop("user_id",None)
     return redirect("/login")
+# END F10 before-fix logout (Ahmed Farouk, Member 6).
 
 @app.route("/dashboard")
 @login_required
@@ -166,6 +193,8 @@ def dashboard():
     for a in anns: body+=f"<div class=card><h3>{a['title']}</h3><div>{a['body']}</div><small>By {a['author']}</small></div>"
     return page(body)
 
+# BEGIN F5 before-fix competition visibility (Abdelrahman Rashad): all challenge
+# rows, including unpublished records, are selected for a player.
 @app.route("/competition/<int:cid>")
 @login_required
 def competition(cid):
@@ -176,7 +205,10 @@ def competition(cid):
     for c in rows:
         body+=f"<div class=card><h3>{c['title']}</h3><p>{c['category']} · {c['points']} points</p><p>{c['description']}</p><a href=/challenge/{c['id']}>Open challenge</a></div>"
     return page(body)
+# END F5 before-fix competition visibility (Abdelrahman Rashad).
 
+# BEGIN F8 before-fix challenge rendering (Abdelrahman Rashad): the description
+# is explicitly marked safe and the POST form has no CSRF token (F10).
 @app.route("/challenge/<int:challenge_id>")
 @login_required
 def challenge(challenge_id):
@@ -187,7 +219,10 @@ def challenge(challenge_id):
       <details><summary>Hint</summary><p>{{c.hint}}</p></details>
       {% if c.file_name %}<a href="/challenge-file/{{c.file_name}}">Download challenge file</a>{% endif %}
       <form method=post action="/submit/{{c.id}}"><label>Flag</label><input name=flag><button>Submit flag</button></form>""", c=c)
+# END F8/F10 before-fix challenge rendering (Abdelrahman Rashad / Ahmed Farouk, Member 6).
 
+# BEGIN F6/F10/F12 before-fix submission (Hossam Samir / Ahmed Farouk, Member 6):
+# each correct request inserts another solve; requests have no CSRF or rate check.
 @app.route("/submit/<int:challenge_id>", methods=["POST"])
 @login_required
 def submit(challenge_id):
@@ -206,6 +241,7 @@ def submit(challenge_id):
     else: flash("Incorrect flag.")
     conn.commit()
     return redirect(f"/challenge/{challenge_id}")
+# END F6/F10/F12 before-fix submission (Hossam Samir / Ahmed Farouk, Member 6).
 
 @app.route("/leaderboard/<int:cid>")
 @login_required
@@ -223,6 +259,8 @@ def team_detail(team_id):
     members=db().execute("SELECT users.username,members.member_role FROM members JOIN users ON users.id=members.user_id WHERE members.team_id=?",(team_id,)).fetchall()
     return page("<h1>Team: "+t["name"]+"</h1><ul>"+"".join(f"<li>{m['username']} — {m['member_role']}</li>" for m in members)+"</ul><a href=/api/team/"+str(team_id)+"/activity>Activity API</a>")
 
+# BEGIN F10/F12 before-fix team joining (Ahmed Farouk, Member 6): no CSRF token
+# is checked and invite-code attempts are not rate limited.
 @app.route("/team/join",methods=["POST"])
 @login_required
 def join_team():
@@ -231,7 +269,10 @@ def join_team():
     if not t or t["invite_code"]!=code: flash("Invalid invite."); return redirect("/dashboard")
     db().execute("INSERT OR IGNORE INTO members(team_id,user_id) VALUES(?,?)",(team_id,session["user_id"]))
     db().commit(); return redirect(f"/team/{team_id}")
+# END F10/F12 before-fix team joining (Ahmed Farouk, Member 6).
 
+# BEGIN F3/F10 before-fix profile (Ahmed Farouk, Member 2 / Member 6): the
+# submitted role is trusted, and the state-changing form has no CSRF token.
 @app.route("/profile",methods=["GET","POST"])
 @login_required
 def profile():
@@ -243,22 +284,31 @@ def profile():
     u=db().execute("SELECT * FROM users WHERE id=?",(session["user_id"],)).fetchone()
     return page("""<h1>Profile</h1><form method=post><label>Email</label><input name=email value="{{u.email}}">
       <label>Role preference</label><input name=role value="{{u.role}}"><button>Save</button></form>""",u=u)
+# END F3/F10 before-fix profile (Ahmed Farouk, Member 2 / Member 6).
 
+# BEGIN F7 before-fix download (Ahmed Sayed): the request path is joined directly
+# to the upload directory and served without containment validation.
 @app.route("/challenge-file/<path:filename>")
 @login_required
 def challenge_file(filename):
     path=os.path.join(app.config["UPLOAD_FOLDER"],filename)
     if not os.path.exists(path): abort(404)
     return send_file(path,as_attachment=True)
+# END F7 before-fix download (Ahmed Sayed).
 
+# BEGIN F9 before-fix search template (Ahmed Farouk, Member 2): q is concatenated
+# into HTML that page() compiles as template source.
 @app.route("/search")
 @login_required
 def search():
     q=request.args.get("q","")
+    # BEGIN F2 before-fix SQL injection (Ahmed Sayed): q changes SQL structure.
     sql=f"SELECT id,title,category,points FROM challenges WHERE title LIKE '%{q}%' OR category LIKE '%{q}%'"
     rows=db().execute(sql).fetchall()
+    # END F2 before-fix SQL injection (Ahmed Sayed).
     return page("<h1>Search</h1><form><input name=q value='"+q+"'><button>Search</button></form><ul>"+
                 "".join(f"<li><a href=/challenge/{r['id']}>{r['title']}</a></li>" for r in rows)+"</ul>")
+# END F9 before-fix search template (Ahmed Farouk, Member 2).
 
 @app.route("/manage")
 @role_required("admin","author")
@@ -267,6 +317,8 @@ def manage():
     return page("<h1>Challenge Management</h1><a href=/manage/new>New challenge</a><ul>"+
                 "".join(f"<li>{r['title']} · {r['points']} points</li>" for r in rows)+"</ul>")
 
+# BEGIN F7/F10 before-fix upload (Ahmed Sayed / Ahmed Farouk, Member 6): the
+# filename is user controlled, file types are unrestricted, and the form has no token.
 @app.route("/manage/new",methods=["GET","POST"])
 @role_required("admin","author")
 def new_challenge():
@@ -286,13 +338,17 @@ def new_challenge():
       <label>Description</label><textarea name=description></textarea><label>Points</label><input name=points type=number>
       <label>Flag</label><input name=flag><label>Hint</label><textarea name=hint></textarea>
       <label>Challenge file</label><input name=file type=file><button>Create</button></form>""")
+# END F7/F10 before-fix upload (Ahmed Sayed / Ahmed Farouk, Member 6).
 
+# BEGIN F10 before-fix announcement (Ahmed Farouk, Member 6): a state-changing
+# POST is accepted without checking a CSRF token.
 @app.route("/manage/announcement",methods=["POST"])
 @role_required("admin","author")
 def announcement():
     db().execute("INSERT INTO announcements(author_id,title,body) VALUES(?,?,?)",
                  (session["user_id"],request.form.get("title",""),request.form.get("body","")))
     db().commit(); return redirect("/dashboard")
+# END F10 before-fix announcement (Ahmed Farouk, Member 6).
 
 @app.route("/api/me")
 @login_required
@@ -300,13 +356,18 @@ def api_me():
     u=db().execute("SELECT id,username,email,role FROM users WHERE id=?",(session["user_id"],)).fetchone()
     return jsonify(dict(u))
 
+# BEGIN F5 before-fix challenge API (Abdelrahman Rashad): the full database row
+# is returned, including private fields and unpublished challenge data.
 @app.route("/api/challenge/<int:cid>")
 @login_required
 def api_challenge(cid):
     c=db().execute("SELECT * FROM challenges WHERE id=?",(cid,)).fetchone()
     if not c: abort(404)
     return jsonify(dict(c))
+# END F5 before-fix challenge API (Abdelrahman Rashad).
 
+# BEGIN F4 before-fix team activity API (Ahmed Nabil): login is checked but team
+# membership is not verified for the requested team id.
 @app.route("/api/team/<int:tid>/activity")
 @login_required
 def api_team_activity(tid):
@@ -314,7 +375,10 @@ def api_team_activity(tid):
       submissions.is_correct,submissions.submitted_at FROM submissions JOIN users
       ON users.id=submissions.user_id WHERE submissions.team_id=? ORDER BY submissions.id DESC""",(tid,)).fetchall()
     return jsonify([dict(r) for r in rows])
+# END F4 before-fix team activity API (Ahmed Nabil).
 
 if __name__=="__main__":
     with app.app_context(): setup()
+    # BEGIN F11 before-fix debug configuration (Hossam Samir): debug is enabled.
     app.run(host="127.0.0.1",port=5000,debug=True)
+    # END F11 before-fix debug configuration (Hossam Samir).
